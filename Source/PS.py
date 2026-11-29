@@ -3,10 +3,11 @@ import time
 
 class PriorityProc(Process):
     #Constructor-------------------------------------------------------------------
-    def __init__(self, ID, BurstTime, Priority, Arrival):
+    def __init__(self, ID, BurstTime, Priority, Arrival, preemptive: bool = False):
         super().__init__(ID, BurstTime, Priority, Arrival)
 
         self.remainingBurstTime = self.BurstTime
+        self.preemptive = preemptive
         self.finished = False
 
     # Override the run method for priority scheduling
@@ -20,19 +21,19 @@ class PriorityProc(Process):
             if self.finished:
                 break
 
-            exeTime = self.remainingBurstTime
-            print(f"p{self.ID} running for {exeTime} time units (Priority: {self.Priority})")
+            exeTime = 1 if self.preemptive else self.remainingBurstTime
+            print(f"p{self.ID} running for {exeTime} time unit(s) (Priority: {self.Priority})")
 
             time.sleep(exeTime)
 
             self.pause_event.set()
 
 #-------------------------------------------------------------------
-def runThread(process_set):
+def runThread(process_set, preemptive: bool = False):
     # Sort processes by arrival time first
     remaining_procs = sorted(
         [
-            PriorityProc(p.ID, p.BurstTime, p.Priority, p.Arrival)
+            PriorityProc(p.ID, p.BurstTime, p.Priority, p.Arrival, preemptive=preemptive)
             for p in process_set
         ],
         key=lambda x: (x.Arrival, x.ID)
@@ -70,14 +71,19 @@ def runThread(process_set):
 
         process.pause_event.wait()
 
-        exeTime = process.remainingBurstTime
+        exeTime = 1 if preemptive else process.remainingBurstTime
         currentTime += exeTime
-        process.remainingBurstTime = 0
+        process.remainingBurstTime -= exeTime
 
-        print(f"p{process.ID} finished at {currentTime}s")
-        process.finished = True
-        process.run_event.set()
-        process.join()
+        if process.remainingBurstTime > 0:
+            if preemptive:
+                print(f"p{process.ID} tick done (Remaining: {process.remainingBurstTime}s), re-evaluating ready queue")
+            ready_list.append(process)
+        else:
+            print(f"p{process.ID} finished at {currentTime}s")
+            process.finished = True
+            process.run_event.set()
+            process.join()
 
 
 if __name__ == "__main__":
@@ -86,4 +92,9 @@ if __name__ == "__main__":
     p3 = Process(3, 3, 3, 0)
     p4 = Process(4, 13, 1, 2)
     processSet = [p1, p2, p3, p4]
-    runThread(processSet)
+
+    print("=== Non-Preemptive ===")
+    runThread(processSet, preemptive=False)
+    
+    print("\n=== Preemptive ===")
+    runThread(processSet, preemptive=True)
