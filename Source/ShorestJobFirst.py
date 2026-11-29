@@ -2,8 +2,9 @@ import time
 from Process import Process
 
 class ShortestJobFirst:
-  def __init__(self, processes):
+  def __init__(self, processes, preemptive = False):
     self.processes = processes
+    self.preemptive = preemptive
 
   def schedule(self):
     ready_queue = []
@@ -11,7 +12,7 @@ class ShortestJobFirst:
     current_time = 0
 
   # Sort Processes by arrival time initally
-  processes = sorted(self.processes, key=lambda p: o.Arrival)
+  processes = sorted(self.processes, key=lambda p: p.Arrival)
 
   while processes or ready_queue:
     # Add processes that have arrived to the ready queue
@@ -35,14 +36,33 @@ class ShortestJobFirst:
 
   print(f"Scheduling: {shortest_process}")
 
-  # Runt the selected process
-  current_time += shortest_process.BurstTime
+  # Preemptive SJF (Shortest Remaining Time First)
+    if self.preemptive:
+      time.sleep(1)
 
-  completed.append(shortest_process)
+      shortest_process.lowerBurstTime(1)
+      current_time += 1
 
-  # Add processes that arrived while the CPU was busy
-  while processes and processes[0].Arrival <= current_time:
-    ready_queue.append(processes.pop(0))
+      print(f"p{shortest_process.ID} running " f"(Remaining: {shorest_process.BurstTime})\n")
+
+  # Process finished
+  if short_process.BurstTime <= 0:
+    print(f"p{shortest_process.ID} completed\n")
+    completed.append(shortest_process)
+  else:
+    # Return process to ready queue
+    ready_queue.append(shortest_process)
+
+  # Non-Preemptive SJF
+else:
+  burst_time = shortest_process.BurstTime
+
+  time.sleep(burst_time)
+  current_time += burst_time
+
+  shortest_process.lowerBurstTime(burst_time)
+
+  print(f"p{shortest_process.ID} completed\n") completed.append(shortest_process)
 
 print("\nAll processes have completed.")
 
@@ -56,10 +76,8 @@ if __name__ == "__main__":
 
   processes = [p1, p2, p3, p4]
 
-  # Create the SJF scheduler
-  sjf = ShortestJobFirst(processes)
-
-  # Schedule the Process
+  # Schedule the Process (Note: Non-preemetive SJF = False, Preemptive SJF = True, default is non-preemptive)
+  sjf. = ShortestJobFirst(process, preemptive = False)
   sjf.schedule()
   
 
