@@ -63,3 +63,8 @@ class Process(threading.Thread):
         time.sleep(self.__BurstTime)
         print(f"p{self.__ID} stopping\n")
 
+    def pause(self):
+        self.pause_event.set()
+
+    def resume(self):
+        self.pause_event.clear()
