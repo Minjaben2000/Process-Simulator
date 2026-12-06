@@ -2,6 +2,7 @@ def OPT(refString:str, frames:int):
     """Replace the page that will not be used for the longest period of time"""
     # Need some way to keep track of that
     # Maybe whenever a page needs replacing iterate though string until the next instance of each page?
+    # mark 'place' of each page in refString and compare this with current 'place'
     print("steve")
 
 
@@ -23,6 +24,16 @@ def FIFO(refString:str, frames:int):
 
 def run(refString:str, maxFrames:int):
     print("steve")
+    """
+    Page replacement
+    1. Find location of desired page (i.e. the next page in refString)
+    2. Find a free frame:
+        a. If there is a free frame use it
+        b. If there is no free frame, use page replacement algorithm to select victim frame
+        c. write victim frame to 'disk' (need to decided if we want one or just simulate it.)
+    3. Read page into free frame; change the page and frame tables.
+    4. Continue
+    """
 
     #run each algorithm starting at one frame upto maxFrames:
     for i in range(maxFrames + 1):
