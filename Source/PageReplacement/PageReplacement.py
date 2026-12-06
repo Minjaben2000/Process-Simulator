@@ -1,3 +1,18 @@
+class Disk():
+    """This class is used to represent a disk(potentially, maybe)"""
+    __storage = None
+
+    def __init__(self, size: int) -> None:
+        self.__storage = dict()
+        for i in range(size):
+            self.__storage[i] = True #everything starts in disk
+
+    @property
+    def get_item(self, int) -> bool:
+        return self.__storage[int]
+
+
+
 def OPT(refString:str, frames:int):
     """Replace the page that will not be used for the longest period of time"""
     # Need some way to keep track of that
