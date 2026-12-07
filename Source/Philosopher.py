@@ -20,7 +20,8 @@ class Philosopher(threading.Thread):
         param - Processes: number of total Processes
         param - process: Process object
         """
-        super.__init__()
+        temp = [1] * Iter
+        super().__init__()
         self.__Number = Number
         self.__Iterations = Iter
         self.__mutex = mutex
@@ -28,19 +29,10 @@ class Philosopher(threading.Thread):
         self.run_event = threading.Event()
         self.pause_event = threading.Event()
         self.process = process
+        self.__timeStamps = temp
+        self.__waitTime = temp
+        self.__elapsedStamps = temp
 
-        #init the process threads
-        self.process.start()
-        self.process.join()
-        self.process.pause()
-
-    def Filler(n: int):
-        Space = ""
-
-        for i in range(n):
-            Space += " "
-        Space += "\0"
-        return Space
 
     def Name(self) -> int:
         return self.__Number
@@ -60,36 +52,39 @@ class Philosopher(threading.Thread):
     def elapsed(self) -> list[int]:
         return self.__elapsedStamps
 
-    def __ThreadFunc(self):
-        Space = ""
+    def run(self):
         i = 0
         temp = 0
-        __timeStamps = [0] * self.__Iterations
-        __waitTime = __timeStamps
-        __elapsedStamps = __timeStamps
 
-        Space = self.Filler(self.__Number * 2)
         for i in range(self.__Iterations):
             self.Delay()
             temp = time.time()                  #Divide by seconds
 
             #Safely attempt to acquire lock
-            while not self.__mutex[self.__Number].acquire():
+            while not self.__mutex[self.__Number].acquire(False):
+                print(f"p{self.__Number} Couldn't acquire left lock\n")
                 time.sleep(1)
-                self.__mutex[self.__Number].release()
+            print(f"p{self.__Number} acquired left lock\n")
 
             #Safely attempt to acquire lock
-            while not self.__mutex[(self.__Number + 1) % self.__Processes].acquire():
+            while self.__mutex[(self.__Number + 1) % self.__Processes].acquire(False):
+                print(f"p{self.__Number} Couldn't acquire right lock\n")
                 time.sleep(1)
-                self.__mutex[(self.__Number + 1) % self.__Processes].release()
+            print(f"p{self.__Number} acquired right lock\n")
 
+            print(f"len of timestamps {len(self.__timeStamps)}\n iteration: {i}\n Iterations:{self.__Iterations}")
             self.__timeStamps[i] = time.time()  # Divide by seconds
             self.__waitTime[i] = (time.time()) - temp  # Divide by seconds
             print("Process ", self.Name(), " began running\n")
-            self.process.resume()
-            self.Delay()
-            self.process.pause()
-            print("Process ", self.Name(), " finished running")
-            self.__mutex[self.__Number].release()
+            self.process.pause_event.clear()
+            print(f"Pause event cleared\n")
+            self.process.run_event.set()
+            print(f"Run event set\n")
+
+            self.process.pause_event.wait(1)
+            print("Process ", self.Name(), " finished running on iteration: ", i)
+            if(self.__mutex[self.__Number].locked()):
+                self.__mutex[self.__Number].release()
             self.__elapsedStamps[i] = time.time()  # Divide by seconds
-            self.__mutex[(self.__Number + 1) % self.__Processes].release()
+            if(self.__mutex[(self.__Number + 1) % self.__Processes].locked()):
+                self.__mutex[(self.__Number + 1) % self.__Processes].release()

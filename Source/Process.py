@@ -59,12 +59,22 @@ class Process(threading.Thread):
         return f"<Process ID={self.__ID}, BurstTime={self.__BurstTime}, Priority={self.__Priority}, Arrival={self.__Arrival}>"
 
     def run(self):
-        print(f"p{self.__ID} running\n")
-        time.sleep(self.__BurstTime)
-        print(f"p{self.__ID} stopping\n")
+        quantum = 1
+        print(f"[Thread] p{self.ID} initialized")
+
+        self.run_event.wait()
+        self.run_event.clear()
+
+        exeTime = min(quantum, self.__BurstTime)
+        print(f"p{self.ID} running for {exeTime} time units (Remaining: {self.__BurstTime - exeTime}s)")
+
+        time.sleep(exeTime)
+
+        self.pause_event.set()
 
     def pause(self):
-        self.pause_event.set()
+        self.pause_event.wait()
 
     def resume(self):
         self.pause_event.clear()
+        self.run_event.set()
