@@ -1,15 +1,26 @@
-class Disk():
+class Disk:
     """This class is used to represent a disk(potentially, maybe)"""
     __storage = None
 
     def __init__(self, size: int) -> None:
-        self.__storage = dict()
-        for i in range(size):
-            self.__storage[i] = True #everything starts in disk
+        self.__storage = [True] * size
 
-    @property
-    def get_item(self, int) -> bool:
-        return self.__storage[int]
+    def item(self, idx: int) -> bool:
+        return self.__storage[idx]
+
+
+
+class PageTable:
+    """This class is used to represent a page table(potentially, maybe)"""
+    __table = None
+    def __init__(self, size: int) -> None:
+        self.__table = [[-1, False] for _ in range(size)]
+
+    def getValidBit(self, idx: int) -> int | bool:
+        return self.__table[idx][1]
+
+    def getFrame(self, idx: int) -> int | bool:
+        return self.__table[idx][0]
 
 
 
