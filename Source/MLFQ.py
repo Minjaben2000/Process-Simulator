@@ -11,16 +11,14 @@ class MultiFeedbackQueue(Process.Process):
         self.runtime = runTime
 
     def run(self):
-        print(f"[Thread] p{self.ID} initialized")
+        #print(f"[Thread] p{self.ID} initialized")
 
         while self.remainingBurstTime > 0:
             self.run_event.wait()
             self.run_event.clear()
 
             exeTime = min(self.runtime, (self.remainingBurstTime + self.Arrival))
-            print(f"p{self.ID} running for {exeTime} time units (Remaining: {self.remainingBurstTime - (exeTime + self.Arrival)}s)")
-
-            time.sleep(exeTime)
+            #print(f"p{self.ID} running for {exeTime} time units (Remaining: {self.remainingBurstTime - (exeTime + self.Arrival)}s)")
 
             self.pause_event.set()
 
@@ -30,24 +28,39 @@ def runThread(process_set, runtime : int):
     :param process_set: iterable of Process objects
     :param runtime: the max elapsed time the running queues can take
     """
+    rList = []
     process_queue = []
     exeTime = 0
+    trackTime = 0
     for process in process_set:
         mlfqprocess = MultiFeedbackQueue(process.ID, process.BurstTime, process.Priority, process.Arrival, 12)
         process_queue.append(mlfqprocess)
 
     sets = __sort__(process_queue)
-
+    tStart = time.time()
     while (len(sets[0]) + len(sets[1]) + len(sets[2])) > 0:
         print("-------------------------------------------------------------------------- \nRunning High Priority Queue\n -------------------------------------------------------------------------- \n\n")
-        exeTime = __runRobinThread__(sets[0], 2, runtime)
+        exeTime = __runRobinThread__(sets[0], 2, runtime, rList, trackTime, 0)
+        print(f"trackedTime: {trackTime}")
+        trackTime += exeTime
+        print(f"High queue ran for {exeTime}")
         sets = __updateProcesses__(sets, 0, exeTime)
         print("-------------------------------------------------------------------------- \nRunning Mid Priority Queue\n -------------------------------------------------------------------------- \n\n")
-        exeTime = __runRobinThread__(sets[1], 4, runtime)
+        exeTime = __runRobinThread__(sets[1], 4, runtime, rList, trackTime, 1)
+        print(f"trackedTime: {trackTime}")
+        trackTime += exeTime
+        print(f"Mid queue ran for {exeTime}")
         sets = __updateProcesses__(sets, 1, exeTime)
         print("-------------------------------------------------------------------------- \nRunning Low Priority Queue\n -------------------------------------------------------------------------- \n\n")
-        exeTime = __runLowQueue__(sets[2], runtime)
+        exeTime = __runLowQueue__(sets[2], runtime, rList, trackTime)
+        print(f"trackedTime: {trackTime}")
+        trackTime += exeTime
+        print(f"Low queue ran for {exeTime}")
         sets = __updateProcesses__(sets, 2, exeTime)
+
+    for i in rList:
+        print(f"{i}")
+    return rList
 
 def __updateProcesses__(process_set, queue : int, exeTime : int) -> list[Process.Process]:
     """
@@ -102,13 +115,13 @@ def __sort__(process_set):
     sets[2].sort(key=lambda x: x.Arrival)
 
 
-    print("High queue\n", sets[0])
+    """print("High queue\n", sets[0])
     print("Mid queue\n", sets[1])
-    print("Low queue\n", sets[2])
+    print("Low queue\n", sets[2])"""
 
     return sets
 
-def __runRobinThread__(process_set, quantum : int, runtime : int) -> int:
+def __runRobinThread__(process_set, quantum : int, runtime : int, rList, trackTime, prio) -> int:
     """
     This function accepts an iterable of Process objects
     :param process_set: iterable of Process objects
@@ -137,7 +150,7 @@ def __runRobinThread__(process_set, quantum : int, runtime : int) -> int:
         temp = process_set.pop(0)
         processesRan.append(temp) #add process to processes ran
 
-        print(f"\nTime {currentTime}s: Scheduler gives CPU to p{process.ID}")
+        #print(f"\nTime {currentTime}s: Scheduler gives CPU to p{process.ID}")
 
         process.pause_event.clear()
         process.run_event.set()
@@ -148,17 +161,20 @@ def __runRobinThread__(process_set, quantum : int, runtime : int) -> int:
         currentTime += exeTime
         trackedTime += exeTime
 
+        rList.append([trackTime, process.ID, trackTime + exeTime, prio])
+        trackTime += exeTime
+
         # Testing line to see what current time is being set to
         # print(f"Current time: {currentTime}s")
         process.remainingBurstTime -= exeTime
         temp.lowerBurstTime(exeTime)
 
         if process.remainingBurstTime > 0:
-            print(f"p{process.ID} preempted, re-queued")
+            #print(f"p{process.ID} preempted, re-queued")
             ready_queue.append(process)
             process_set.append(temp)
         else:
-            print(f"p{process.ID} finished at {currentTime}s")
+            #print(f"p{process.ID} finished at {currentTime}s")
             process.finished = True
             process.run_event.set()
             process.join()
@@ -176,12 +192,12 @@ def __runRobinThread__(process_set, quantum : int, runtime : int) -> int:
                 p.lowerArrival(exeTime)
 
     if len(processesRan) >= initlen:
-        print("All processes ran")
+        #print("All processes ran")
         for i in range(len(process_set)):
             if (process_set[i].Priority > 0):
                 process_set[i].setPriority(process_set[i].Priority - 1)
     else:
-        print("Some processes ran")
+        #print("Some processes ran")
         for i in range(len(process_set)):
             if (i < len(processesRan)-1):
                 process_set[i].setPriority(process_set[i].Priority + 1) #processes that have not run
@@ -190,7 +206,7 @@ def __runRobinThread__(process_set, quantum : int, runtime : int) -> int:
     print(process_set)
     return trackedTime
 
-def __runLowQueue__(process_set, runtime : int) -> int:
+def __runLowQueue__(process_set, runtime : int, rList, trackTime) -> int:
     """This function accepts an iterable of Process objects
     :param process_set: iterable of Process objects
     :param runtime: max runtime the scheduler can run for
@@ -229,7 +245,7 @@ def __runLowQueue__(process_set, runtime : int) -> int:
                 temp.remainingBurstTime = 0
                 temp.lowerBurstTime(process.BurstTime)
             else:                                                           #Arrival time is less than runtime, but only some of bursttime can run
-                print(f"p{process.ID} adjusting burst time")
+                #print(f"p{process.ID} adjusting burst time")
                 exetime = process.runtime
                 process.remainingBurstTime -= process.runtime - process.Arrival
                 process.lowerBurstTime(process.runtime - process.Arrival)
@@ -240,31 +256,35 @@ def __runLowQueue__(process_set, runtime : int) -> int:
             exetime = process.runtime
             requeueProcess = True
 
+        rList[2].append([trackTime, process.ID, trackTime + exetime, 2])
+        trackTime += exetime
+
         if (requeueProcess):
             run_queue.insert(0, process)
             process_set.insert(0, temp)
         else:
-            print(f"Process {process.ID} finished with remaining")
+            #print(f"Process {process.ID} finished with remaining")
+            pass
 
         for p in run_queue:
-            print("Adjusting process: ", p, " runtime: ", p.runtime, "\n")
+            #print("Adjusting process: ", p, " runtime: ", p.runtime, "\n")
             p.runtime -= exetime
             p.setPriority(p.Priority + 1)
             if(p.Arrival < exetime):
                 p.lowerArrival(p.Arrival)
             else:
                 p.lowerArrival(exetime)
-            print("Updated procses: ", p, " runtime: ", p.runtime, "\n")
+            #print("Updated procses: ", p, " runtime: ", p.runtime, "\n")
 
         for p in process_set:
-            print("Adjusting process: ", p, " runtime: ", p.runtime, "\n")
+            #print("Adjusting process: ", p, " runtime: ", p.runtime, "\n")
             p.runtime -= exetime
             p.setPriority(p.Priority + 1)
             if(p.Arrival < exetime):
                 p.lowerArrival(p.Arrival)
             else:
                 p.lowerArrival(exetime)
-            print("Updated procses: ", p, " runtime: ", p.runtime, "\n")
+            #print("Updated procses: ", p, " runtime: ", p.runtime, "\n")
 
         trackedTime += exetime
 
