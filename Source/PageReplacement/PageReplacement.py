@@ -1,55 +1,152 @@
+from queue import Queue
+
+
 class Disk:
-    """This class is used to represent a disk(potentially, maybe)"""
+    """
+    This class is used to represent a disk
+
+    * True means that page is in the disk
+    """
     __storage = None
 
     def __init__(self, size: int) -> None:
         self.__storage = [True] * size
 
-    def item(self, idx: int) -> bool:
+    def getItem(self, idx: int) -> bool:
         return self.__storage[idx]
+
+    def setItem(self, idx: int, val: bool) -> None:
+        self.__storage[idx] = val
 
 
 
 class PageTable:
-    """This class is used to represent a page table(potentially, maybe)"""
+    """
+    This class is used to represent a page table
+
+    * -1 refers to page not being in a frame
+    """
     __table = None
+
     def __init__(self, size: int) -> None:
         self.__table = [[-1, False] for _ in range(size)]
 
     def getValidBit(self, idx: int) -> int | bool:
         return self.__table[idx][1]
 
+    def setValidBit(self, idx: int, val: bool) -> None:
+        self.__table[idx][1] = val
+
     def getFrame(self, idx: int) -> int | bool:
         return self.__table[idx][0]
 
+    def setFrame(self, idx: int, val: int) -> None:
+        self.__table[idx][0] = val
+
+class FrameTable:
+    """
+    This class is used to represent a frame table
+
+    * True means that frame is free
+    * False means that frame is filled
+    """
+    __table = None
+    def __init__(self, size: int) -> None:
+        self.__table = [True] * size
+
+    def __iter__(self):
+        for frame in self.__table:
+            yield frame
+
+    def getNextAvailable(self) -> int:
+        return self.__table.index(True)
+
+    def getFrame(self, idx: int) -> bool:
+        return self.__table[idx]
+
+    def setFrame(self, idx: int, val: bool) -> None:
+        self.__table[idx] = val
 
 
-def OPT(refString:str, frames:int):
-    """Replace the page that will not be used for the longest period of time"""
+def OPT(refString: str, numFrames: int, numPages: int):
+    """
+    Replace the page that will not be used for the longest period of time
+
+    :param refString:
+    :param numFrames:
+    :param numPages:
+    """
     # Need some way to keep track of that
     # Maybe whenever a page needs replacing iterate though string until the next instance of each page?
     # mark 'place' of each page in refString and compare this with current 'place'
     print("steve")
 
 
+def LRU(refString: str, numFrames: int, numPages: int):
+    """
+    Replace the page that has not been used for the longest period of time
 
-def LRU(refString:str, frames:int):
-    """Replace the page that has not been used for the longest period of time"""
+    :param refString:
+    :param numFrames:
+    :param numPages:
+    """
     # once again need to have a set of tracking variables
     # increments per iteration?
     print("steve")
 
 
+def FIFO(refString: str, numFrames: int, numPages: int):
+    """
+    Replace the oldest page
 
-def FIFO(refString:str, frames:int):
-    """Replace the oldest page"""
-    # seems self-explanatory
-    print("steve")
+    :param refString:
+    :param numFrames:
+    :param numPages:
+    """
+    refStringInt = [int(x) for x in refString.split(',')]
+    disk = Disk(numPages)
+    pageTable = PageTable(numPages)
+    frameTable = FrameTable(numFrames)
+    numFaults = 0
+    oldQueue = Queue()
 
+    for page in refStringInt:
+        #print("1")
+        if not pageTable.getValidBit(page):
+            #print("2a")
+            numFaults += 1
+            disk.setItem(page, False)
 
+            if any(frameTable):
+                #print("3a")
+                frameidx = frameTable.getNextAvailable()
+                frameTable.setFrame(frameidx, False)
 
-def run(refString:str, maxFrames:int):
-    print("steve")
+                pageTable.setFrame(page, frameidx)
+                pageTable.setValidBit(page, True)
+
+                oldQueue.put(page)
+            else:
+                #print("3b")
+                victim = oldQueue.get()
+                disk.setItem(victim, True)
+
+                frame = pageTable.getFrame(victim)
+                pageTable.setFrame(victim, -1)
+                pageTable.setValidBit(victim, False)
+
+                pageTable.setValidBit(page, True)
+                pageTable.setFrame(page, frame)
+
+                oldQueue.put(page)
+        else:
+            #print("2b")
+            continue
+
+    return numFaults
+
+def run(refString: str, maxFrames: int, numPages: int):
+    #print("steve")
     """
     Page replacement
     1. Find location of desired page (i.e. the next page in refString)
@@ -62,13 +159,15 @@ def run(refString:str, maxFrames:int):
     """
 
     #run each algorithm starting at one frame upto maxFrames:
-    for i in range(maxFrames + 1):
-        FIFO(refString, i)
-        LRU(refString, i)
-        OPT(refString, i)
+    for i in range(1, maxFrames + 1):
+        print(f"Faults with {i} frames")
+        print(f"FIFO: {FIFO(refString, i, numPages)}")
+
+        #LRU(refString, i, numPages)
+        #OPT(refString, i, numPages)
     #   accumulate page faults (need to show both total and faults compared to frame for each algorithm)
     #   Need to display what pages are being replaced at any one time
 
 
 if __name__ == "__main__":
-    run("steve", 5)
+    run("1,2,4,6,2,4,5,2,4,1,0,2", 5, 7)
