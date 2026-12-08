@@ -1,0 +1,59 @@
+
+class DiskScheduler:
+    '''
+    Base Class for all disk scheduling algorithms. It 
+    stores the inputs and does all the shared
+    work: total head movement, average seek distance 
+    and printing the report.
+    '''
+    name = "Base"
+
+    def __init__(self, requests, head, disk_size=200, direction="up"):
+        self.requests = list(requests)  # a copy, so the caller's list is safe
+        self.head = head
+        self.disk_size = disk_size      # cylinders are 0 .. disk_size - 1
+        self.direction = direction      # "up" (toward higher) or "down"
+
+    def schedule(self): 
+        """
+        Return the head's path as a list. Each subclass must override this.
+        """
+        raise NotImplementedError
+
+    def total_movement(self):
+        current = self.head
+        total = 0
+        for cylinder in self.schedule(): # Loops through the requests and calculates the total seek distance
+            total += abs(cylinder - current)  # seek distance for this move
+            current = cylinder                # the head is now here
+        return total
+
+    def average_seek(self):
+        return self.total_movement() / len(self.requests) # Average seek distance is total movement divided by number of requests
+
+    def report(self):
+        path = self.schedule()
+        print(self.name)
+        print(f"  Path:           {self.head} -> " + " -> ".join(str(c) for c in path))
+        print(f"  Total movement: {self.total_movement()}")
+        print(f"  Average seek:   {self.average_seek():.2f}")
+        print()
+
+
+class FCFS(DiskScheduler):
+    name = "FCFS"
+
+    def schedule(self):
+        # Serve requests in the order they arrived.
+        return list(self.requests)
+
+
+
+if __name__ == "__main__":
+    head = 53
+    requests = [98, 183, 37, 122, 14, 124, 65, 67]
+    disk_size = 200
+    direction = "up"
+
+    fcfs = FCFS(requests, head, disk_size, direction)
+    fcfs.report()
