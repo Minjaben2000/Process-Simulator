@@ -10,13 +10,15 @@ class Process(threading.Thread):
     __BurstTime = 0
     __Priority = 0
     __Arrival = 0
+    __Memory = 0
 
-    def __init__(self, ID: int, BurstTime: int, Priority: int, Arrival: int):
+    def __init__(self, ID: int, BurstTime: int, Priority: int, Arrival: int, Memory: int):
         super().__init__()
         self.__ID = ID
         self.__BurstTime = BurstTime
         self.__Priority = Priority
         self.__Arrival = Arrival
+        self.__Memory = Memory
 
         # Events used to coordinate processes within the scheduler
         self.run_event = threading.Event()
@@ -25,6 +27,10 @@ class Process(threading.Thread):
     @property
     def ID(self):
         return self.__ID
+
+    @property
+    def Memory(self):
+        return self.__Memory
 
     @property
     def BurstTime(self):
