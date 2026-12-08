@@ -47,6 +47,13 @@ class FCFS(DiskScheduler):
         # Serve requests in the order they arrived.
         return list(self.requests)
 
+class SSTF(DiskScheduler):
+    name = "SSTF"
+
+    def schedule(self):
+        # TODO: Implement the SSTF algorithm
+        raise NotImplementedError("SSTF scheduling not yet implemented")
+
 
 
 if __name__ == "__main__":
@@ -57,3 +64,7 @@ if __name__ == "__main__":
 
     fcfs = FCFS(requests, head, disk_size, direction)
     fcfs.report()
+
+    sstf = SSTF(requests, head, disk_size, direction)
+    sstf.report()
+
