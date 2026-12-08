@@ -73,8 +73,22 @@ class SCAN(DiskScheduler):
     name = "SCAN"
 
     def schedule(self):
-        # TODO: Implement the SCAN algorithm
-        raise NotImplementedError("SCAN algorithm is not yet implemented.")
+        last_cylinder = self.disk_size - 1
+        first_cylinder = 0
+        direct = self.direction
+
+        if direct == "up":
+            # Move up to the end of the disk, then reverse direction
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            down_requests = sorted([r for r in self.requests if r < self.head], reverse=True)
+            return up_requests + [last_cylinder] + down_requests
+        
+        if direct == "down":
+            # Move down to the start of the disk, then reverse direction
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            up_requests = sorted([r for r in self.requests if r > self.head])
+            return down_requests + [first_cylinder] + up_requests
+
 
 class CSCAN(DiskScheduler):
     name = "CSCAN"
@@ -111,3 +125,6 @@ if __name__ == "__main__":
 
     scan = SCAN(requests, head, disk_size, direction)
     scan.report()
+
+    cscan = CSCAN(requests, head, disk_size, direction)
+    cscan.report()
