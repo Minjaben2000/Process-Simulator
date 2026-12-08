@@ -48,6 +48,12 @@ class FCFS(DiskScheduler):
         return list(self.requests)
 
 class SSTF(DiskScheduler):
+    '''
+    Shortest Seek Time First (SSTF) algorithm 
+    serves the request that is closest 
+    to the current head position.
+    Currently doesnt handle ties
+    '''
     name = "SSTF"
 
     def schedule(self):
@@ -63,6 +69,33 @@ class SSTF(DiskScheduler):
 
         return order
 
+class SCAN(DiskScheduler):
+    name = "SCAN"
+
+    def schedule(self):
+        # TODO: Implement the SCAN algorithm
+        raise NotImplementedError("SCAN algorithm is not yet implemented.")
+
+class CSCAN(DiskScheduler):
+    name = "CSCAN"
+
+    def schedule(self):
+        raise NotImplementedError("CSCAN algorithm is not yet implemented.")
+
+class LOOK(DiskScheduler):
+    name = "LOOK"
+
+    def schedule(self):
+        raise NotImplementedError("LOOK algorithm is not yet implemented.")
+
+class CLOOK(DiskScheduler):
+    name = "CLOOK"
+
+    def schedule(self):
+
+        raise NotImplementedError("CLOOK algorithm is not yet implemented.")
+
+
 
 if __name__ == "__main__":
     head = 53
@@ -76,3 +109,5 @@ if __name__ == "__main__":
     sstf = SSTF(requests, head, disk_size, direction)
     sstf.report()
 
+    scan = SCAN(requests, head, disk_size, direction)
+    scan.report()
