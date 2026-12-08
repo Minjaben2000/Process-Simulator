@@ -51,9 +51,17 @@ class SSTF(DiskScheduler):
     name = "SSTF"
 
     def schedule(self):
-        # TODO: Implement the SSTF algorithm
-        raise NotImplementedError("SSTF scheduling not yet implemented")
+        current = self.head
+        allRequests = list(self.requests)
+        order = []
 
+        while allRequests:
+            closest = min(allRequests, key=lambda x: abs(x - current))
+            order.append(closest) # Add the closest request to the order list
+            allRequests.remove(closest) # Remove the closest request from the unsorted list
+            current = closest # Update the current head position to the closest request
+
+        return order
 
 
 if __name__ == "__main__":
