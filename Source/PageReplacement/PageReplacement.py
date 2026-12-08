@@ -79,7 +79,70 @@ def OPT(refString: str, numFrames: int, numPages: int):
     # Need some way to keep track of that
     # Maybe whenever a page needs replacing iterate though string until the next instance of each page?
     # mark 'place' of each page in refString and compare this with current 'place'
-    print("steve")
+    refStringInt = [int(x) for x in refString.split(',')]
+    disk = Disk(numPages)
+    pageTable = PageTable(numPages)
+    frameTable = FrameTable(numFrames)
+    numFaults = 0
+
+    for page, i in zip(refStringInt, range(refStringInt.__len__())):
+
+        if not pageTable.getValidBit(page):
+
+            numFaults += 1
+            disk.setItem(page, False)
+
+            if any(frameTable):
+
+                frameidx = frameTable.getNextAvailable()
+                frameTable.setFrame(frameidx, False)
+
+                pageTable.setFrame(page, frameidx)
+                pageTable.setValidBit(page, True)
+
+            else:
+
+                # Find victim - OPT Version
+                activePages = []
+                lastUsed = []
+                # Search page table
+                for j in range(numPages):
+                    # Currently assigned to a frame
+                    # print(pageTable.getFrame(j), pageTable.getValidBit(j))
+                    if pageTable.getValidBit(j):
+
+                        activePages.append(j)
+                        cnt = 0
+                        for pp in refStringInt[i::1]:
+                            if not pp == j:
+                                cnt += 1
+                            elif pp == j:
+                                lastUsed.append(cnt)
+                                break
+
+
+                # Victim is the highest count
+                if not lastUsed:
+                    victim = activePages[0]
+                    break
+                victim = activePages[lastUsed.index(max(lastUsed))]
+
+                # Find victim - OPT Version
+                disk.setItem(victim, True)
+
+                frame = pageTable.getFrame(victim)
+                pageTable.setFrame(victim, -1)
+                pageTable.setValidBit(victim, False)
+
+                pageTable.setValidBit(page, True)
+                pageTable.setFrame(page, frame)
+
+        else:
+
+
+            continue
+
+    return numFaults
 
 
 def LRU(refString: str, numFrames: int, numPages: int):
@@ -90,9 +153,68 @@ def LRU(refString: str, numFrames: int, numPages: int):
     :param numFrames:
     :param numPages:
     """
-    # once again need to have a set of tracking variables
-    # increments per iteration?
-    print("steve")
+    refStringInt = [int(x) for x in refString.split(',')]
+    disk = Disk(numPages)
+    pageTable = PageTable(numPages)
+    frameTable = FrameTable(numFrames)
+    numFaults = 0
+
+    for page, i in zip(refStringInt, range(refStringInt.__len__())):
+
+        if not pageTable.getValidBit(page):
+
+            numFaults += 1
+            disk.setItem(page, False)
+
+            if any(frameTable):
+
+                frameidx = frameTable.getNextAvailable()
+                frameTable.setFrame(frameidx, False)
+
+                pageTable.setFrame(page, frameidx)
+                pageTable.setValidBit(page, True)
+
+            else:
+
+                # Find victim - LRU Version
+                activePages = []
+                lastUsed = []
+                #Search page table
+                for j in range(numPages):
+                    #Currently assigned to a frame
+                    if pageTable.getValidBit(j):
+
+                        activePages.append(j)
+                        cnt = 0
+                        # search from i backwards to find last use
+                        for pp in refStringInt[:(i - refStringInt.__len__()):1]:
+                            if not pp == j:
+                                cnt += 1
+                            elif pp == j:
+                                lastUsed.append(cnt)
+                                break
+
+
+                # Victim is the highest count
+                victim = activePages[lastUsed.index(max(lastUsed))]
+
+
+                # Find victim - LRU Version
+                disk.setItem(victim, True)
+
+                frame = pageTable.getFrame(victim)
+                pageTable.setFrame(victim, -1)
+                pageTable.setValidBit(victim, False)
+
+                pageTable.setValidBit(page, True)
+                pageTable.setFrame(page, frame)
+
+        else:
+
+
+            continue
+
+    return numFaults
 
 
 def FIFO(refString: str, numFrames: int, numPages: int):
@@ -111,14 +233,14 @@ def FIFO(refString: str, numFrames: int, numPages: int):
     oldQueue = Queue()
 
     for page in refStringInt:
-        #print("1")
+
         if not pageTable.getValidBit(page):
-            #print("2a")
+
             numFaults += 1
             disk.setItem(page, False)
 
             if any(frameTable):
-                #print("3a")
+
                 frameidx = frameTable.getNextAvailable()
                 frameTable.setFrame(frameidx, False)
 
@@ -127,8 +249,10 @@ def FIFO(refString: str, numFrames: int, numPages: int):
 
                 oldQueue.put(page)
             else:
-                #print("3b")
+
+                # Find victim - FIFO Version
                 victim = oldQueue.get()
+                # Find victim - FIFO Version
                 disk.setItem(victim, True)
 
                 frame = pageTable.getFrame(victim)
@@ -140,7 +264,7 @@ def FIFO(refString: str, numFrames: int, numPages: int):
 
                 oldQueue.put(page)
         else:
-            #print("2b")
+
             continue
 
     return numFaults
@@ -162,12 +286,10 @@ def run(refString: str, maxFrames: int, numPages: int):
     for i in range(1, maxFrames + 1):
         print(f"Faults with {i} frames")
         print(f"FIFO: {FIFO(refString, i, numPages)}")
+        print(f"LRU: {LRU(refString, i, numPages)}")
+        print(f"OPT: {OPT(refString, i, numPages)}")
 
-        #LRU(refString, i, numPages)
-        #OPT(refString, i, numPages)
-    #   accumulate page faults (need to show both total and faults compared to frame for each algorithm)
-    #   Need to display what pages are being replaced at any one time
 
 
 if __name__ == "__main__":
-    run("1,2,4,6,2,4,5,2,4,1,0,2", 5, 7)
+    run("1,2,4,6,9,2,8,7,4,9,5,2,4,1,0,2,8,9", 8, 10)
