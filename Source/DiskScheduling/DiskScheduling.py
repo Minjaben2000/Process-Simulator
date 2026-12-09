@@ -86,13 +86,17 @@ class SCAN(DiskScheduler):
             # Move up to the end of the disk, then reverse direction
             up_requests = sorted([r for r in self.requests if r >= self.head])
             up_requests2 = sorted([r for r in self.requests if r < self.head], reverse=True)
-            return up_requests + [last_cylinder] + up_requests2
+            if up_requests2: # added a check to see if there are any requests below the head, if so we need to reverse direction
+                return up_requests + [last_cylinder] + up_requests2
+            return up_requests
         
         if direct == "down":
             # Move down to the start of the disk, then reverse direction
             down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
             down_requests2 = sorted([r for r in self.requests if r > self.head])
-            return down_requests + [first_cylinder] + down_requests2
+            if down_requests2: # added a check to see if there are any requests above the head, if so we need to reverse direction
+                return down_requests + [first_cylinder] + down_requests2
+            return down_requests
 
 
 class CSCAN(DiskScheduler):
@@ -114,13 +118,17 @@ class CSCAN(DiskScheduler):
             # Move up to the end of the disk, then jump to the start and continue
             up_requests = sorted([r for r in self.requests if r >= self.head])
             down_requests = sorted([r for r in self.requests if r < self.head])
-            return up_requests + [last_cylinder] +  [first_cylinder] + down_requests
+            if down_requests: # added a check to see if there are any requests below the head, if so we need to jump to the start and continue
+                return up_requests + [last_cylinder] +  [first_cylinder] + down_requests
+            return up_requests
         
         if direct == "down":
             # Move down to the start of the disk, then jump to the end and continue
             down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
             up_requests = sorted([r for r in self.requests if r > self.head], reverse=True)
-            return down_requests + [first_cylinder] + [last_cylinder] + up_requests
+            if up_requests: # added a check to see if there are any requests above the head, if so we need to jump to the end and continue
+                return down_requests + [first_cylinder] + [last_cylinder] + up_requests
+            return down_requests
 
 class LOOK(DiskScheduler):
     '''
@@ -174,9 +182,15 @@ class CLOOK(DiskScheduler):
 
 if __name__ == "__main__":
     head = 53
+    
     requests = [98, 183, 37, 122, 14, 124, 65, 67]
+    # requests = [60, 90] # Test for request that are higher than the head
+    # requests = [37, 14] # Test for requests that are lower than the head
+    
     disk_size = 200
+    
     direction = "up"
+    # direction = "down" 
 
     fcfs = FCFS(requests, head, disk_size, direction)
     fcfs.report()
