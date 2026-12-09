@@ -254,6 +254,8 @@ def sjf_preemptive(process_set):
 #also when a queue stopped early the threads that didn't finish waited forever, so it never ended with the example in MLFQ.py
 #before it had 2 copies of every process (the thread one and the normal one) and changed both, now there's just 1
 #changed setPriority(), lowerArrival() and lowerBurstTime() to just change the number
+#changed it so a process can't run before it arrives, before the round robin queues ignored arrival time
+#so the waiting times came out negative
 #took out the prints
 #this class just holds the numbers that MLFQ.py changes on each process
 class MLFQProcess:
@@ -276,6 +278,7 @@ def mlfq(process_set, runtime):
 
     sets = mlfq_sort(process_queue)
     while (len(sets[0]) + len(sets[1]) + len(sets[2])) > 0:
+        roundStart = trackTime
 
         #high priority queue
         exeTime = mlfq_round_robin(sets[0], 2, runtime, rList, trackTime, 0)
@@ -291,6 +294,14 @@ def mlfq(process_set, runtime):
         exeTime = mlfq_low_queue(sets[2], runtime, rList, trackTime)
         trackTime += exeTime
         sets = mlfq_update(sets, 2, exeTime)
+
+        #added this, if none of the queues ran anything then nothing has arrived yet, so it skips ahead to the next arrival
+        if trackTime == roundStart and (len(sets[0]) + len(sets[1]) + len(sets[2])) > 0:
+            wait = min(p.Arrival for s in sets for p in s)
+            trackTime += wait
+            for s in sets:
+                for p in s:
+                    p.Arrival -= wait
 
     #added this, MLFQ.py gives [start, id, end, queue] and my chart uses (id, start, end)
     #it also skips the ones that are 0 long since there's nothing to draw
@@ -358,8 +369,20 @@ def mlfq_round_robin(process_set, quantum, runtime, rList, trackTime, prio):
     trackedTime = 0
 
     while ready_queue and trackedTime < runtime:
+
+        #added this, if nothing in this queue has arrived yet it stops, so it doesn't run a process before it arrives
+        if all(p.Arrival > 0 for p in ready_queue):
+            break
+
         process = ready_queue.popleft()
         process_set.pop(0)
+
+        #added this, if this one hasn't arrived yet it goes to the back of the line
+        if process.Arrival > 0:
+            ready_queue.append(process)
+            process_set.append(process)
+            continue
+
         processesRan.append(process)
 
         exeTime = min(quantum, process.remainingBurstTime, (runtime - trackedTime))
@@ -435,7 +458,10 @@ def mlfq_low_queue(process_set, runtime, rList, trackTime):
             requeueProcess = True
 
         #fixed this, it said rList[2].append() which put it inside the 3rd slice instead of adding a new one
-        rList.append([trackTime, process.ID, trackTime + exetime, 2])
+        #changed this too, the time before the process arrives is idle, so the bar starts when it arrives
+        #and if it doesn't arrive before the runtime is up it doesn't get a bar, because it didn't run
+        if process.Arrival < exetime:
+            rList.append([trackTime + process.Arrival, process.ID, trackTime + exetime, 2])
         trackTime += exetime
 
         if requeueProcess:
@@ -474,6 +500,74 @@ def run_clicked():
         #mlfq doesn't use the quantum box, MLFQ.py uses 2 and 4 for its queues, 12 is the runtime from the example in MLFQ.py
         slices = mlfq(processes, 12)
     draw_chart(slices)
+
+    #added this, shows the completion, turnaround and waiting times under the chart
+    times = get_times(processes, slices)
+    show_times(times)
+    draw_times(times)
+
+
+#works out the times for each process from the chart
+#completion = when it finishes, turnaround = completion - arrival, waiting = turnaround - burst
+def get_times(process_set, slices):
+    times = []
+    for process in sorted(process_set, key=lambda x: x[0]):
+        completion = 0
+        for pid, start, end in slices:
+            if pid == process[0] and end > completion:
+                completion = end
+        turnaround = completion - process[1]
+        waiting = turnaround - process[2]
+
+        #[id, arrival, burst, completion, turnaround, waiting]
+        times.append([process[0], process[1], process[2], completion, turnaround, waiting])
+    return times
+
+
+#puts the times in the table and the averages under it
+def show_times(times):
+    for row in times_table.get_children():
+        times_table.delete(row)
+    if not times:
+        averages_label.config(text="")
+        return
+
+    for t in times:
+        times_table.insert("", tk.END, values=(f"P{t[0]}", t[1], t[2], t[3], t[4], t[5]))
+
+    avg_turnaround = sum(t[4] for t in times) / len(times)
+    avg_waiting = sum(t[5] for t in times) / len(times)
+    averages_label.config(text=f"average turnaround time: {avg_turnaround:.2f}     average waiting time: {avg_waiting:.2f}")
+
+
+#bar graph of the waiting and turnaround time for each process
+def draw_times(times):
+    times_chart.delete("all")
+    if not times:
+        return
+
+    biggest = max(max(t[4] for t in times), 1)
+    width = 700 / len(times)
+
+    #legend
+    times_chart.create_rectangle(560, 8, 575, 20, fill="lightblue")
+    times_chart.create_text(625, 14, text="waiting time")
+    times_chart.create_rectangle(560, 26, 575, 38, fill="orange")
+    times_chart.create_text(633, 32, text="turnaround time")
+
+    for i in range(len(times)):
+        x = 60 + i * width
+        bar = min(width / 3, 40)
+        waiting_height = max(times[i][5], 0) / biggest * 120
+        turnaround_height = times[i][4] / biggest * 120
+
+        times_chart.create_rectangle(x, 170 - waiting_height, x + bar, 170, fill="lightblue")
+        times_chart.create_text(x + bar / 2, 162 - waiting_height, text=times[i][5])
+        times_chart.create_rectangle(x + bar, 170 - turnaround_height, x + bar * 2, 170, fill="orange")
+        times_chart.create_text(x + bar * 1.5, 162 - turnaround_height, text=times[i][4])
+        times_chart.create_text(x + bar, 182, text=f"P{times[i][0]}")
+
+    times_chart.create_line(50, 170, 780, 170)
 
 
 def draw_chart(slices):
@@ -1303,6 +1397,19 @@ tk.Button(sched_tab, text="Run", command=run_clicked).grid(row=3, column=6, colu
 
 chart = tk.Canvas(sched_tab, width=800, height=100, bg="white")
 chart.grid(row=4, column=0, columnspan=8)
+
+#table of the times for each process
+times_table = ttk.Treeview(sched_tab, columns=("process", "arrival", "burst", "completion", "turnaround", "waiting"), show="headings", height=6)
+for column in ("process", "arrival", "burst", "completion", "turnaround", "waiting"):
+    times_table.heading(column, text=column.capitalize())
+    times_table.column(column, width=110, anchor="center")
+times_table.grid(row=5, column=0, columnspan=8)
+
+averages_label = tk.Label(sched_tab, text="")
+averages_label.grid(row=6, column=0, columnspan=8)
+
+times_chart = tk.Canvas(sched_tab, width=800, height=195, bg="white")
+times_chart.grid(row=7, column=0, columnspan=8)
 
 
 #banker's algorithm tab
