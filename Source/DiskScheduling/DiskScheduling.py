@@ -70,6 +70,11 @@ class SSTF(DiskScheduler):
         return order
 
 class SCAN(DiskScheduler):
+    '''
+    SCAN algorithm moves the head in one direction (up or down),
+    servicing requests until it reaches the end of the disk,
+    then reverses direction and services remaining requests on the way back.
+    '''
     name = "SCAN"
 
     def schedule(self):
@@ -80,34 +85,90 @@ class SCAN(DiskScheduler):
         if direct == "up":
             # Move up to the end of the disk, then reverse direction
             up_requests = sorted([r for r in self.requests if r >= self.head])
-            down_requests = sorted([r for r in self.requests if r < self.head], reverse=True)
-            return up_requests + [last_cylinder] + down_requests
+            up_requests2 = sorted([r for r in self.requests if r < self.head], reverse=True)
+            return up_requests + [last_cylinder] + up_requests2
         
         if direct == "down":
             # Move down to the start of the disk, then reverse direction
             down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
-            up_requests = sorted([r for r in self.requests if r > self.head])
-            return down_requests + [first_cylinder] + up_requests
+            down_requests2 = sorted([r for r in self.requests if r > self.head])
+            return down_requests + [first_cylinder] + down_requests2
 
 
 class CSCAN(DiskScheduler):
+    '''
+    CSCAN algorithm is similar to SCAN, 
+    but instead of reversing direction 
+    at the end of the disk, it jumps to the 
+    other end and continues servicing 
+    requests in the same direction.
+    '''
     name = "CSCAN"
 
     def schedule(self):
-        raise NotImplementedError("CSCAN algorithm is not yet implemented.")
+        last_cylinder = self.disk_size - 1
+        first_cylinder = 0
+        direct = self.direction
+
+        if direct == "up":
+            # Move up to the end of the disk, then jump to the start and continue
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            down_requests = sorted([r for r in self.requests if r < self.head])
+            return up_requests + [last_cylinder] +  [first_cylinder] + down_requests
+        
+        if direct == "down":
+            # Move down to the start of the disk, then jump to the end and continue
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            up_requests = sorted([r for r in self.requests if r > self.head], reverse=True)
+            return down_requests + [first_cylinder] + [last_cylinder] + up_requests
 
 class LOOK(DiskScheduler):
+    '''
+    LOOK algorithm is similar to SCAN, but 
+    it only goes as far as the last request 
+    in each direction, rather than going all 
+    the way to the end of the disk.
+    '''
     name = "LOOK"
 
     def schedule(self):
-        raise NotImplementedError("LOOK algorithm is not yet implemented.")
+        direct = self.direction
+
+        if direct == "up":
+            # Move up to the last request, then reverse direction
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            up_requests2 = sorted([r for r in self.requests if r < self.head], reverse=True)
+            return up_requests + up_requests2
+        
+        if direct == "down":
+            # Move down to the last request, then reverse direction
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            down_requests2 = sorted([r for r in self.requests if r > self.head])
+            return down_requests + down_requests2
 
 class CLOOK(DiskScheduler):
+    '''
+    CLOOK algorithm is similar to LOOK, but
+    instead of reversing direction at the end 
+    of the requests, it jumps to the other end 
+    and continues servicing requests in the same direction.
+    '''
     name = "CLOOK"
 
     def schedule(self):
+        direct = self.direction
 
-        raise NotImplementedError("CLOOK algorithm is not yet implemented.")
+        if direct == "up":
+            # Move up to the last request, then jump to the first request and continue
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            down_requests = sorted([r for r in self.requests if r < self.head])
+            return up_requests + down_requests
+        
+        if direct == "down":
+            # Move down to the last request, then jump to the first request and continue
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            up_requests = sorted([r for r in self.requests if r > self.head], reverse=True)
+            return down_requests + up_requests
 
 
 
@@ -128,3 +189,9 @@ if __name__ == "__main__":
 
     cscan = CSCAN(requests, head, disk_size, direction)
     cscan.report()
+
+    look = LOOK(requests, head, disk_size, direction)
+    look.report()
+
+    clook = CLOOK(requests, head, disk_size, direction)
+    clook.report()
