@@ -12,7 +12,6 @@ from collections import deque
 
 #==================================================================================
 #cpu scheduling tab
-#still waiting on: preemptive sjf
 #==================================================================================
 
 #[id, arrival, burst, priority]
@@ -204,7 +203,50 @@ def sjf(process_set):
     return completed
 
 
-#preemptive sjf isn't here yet, waiting on the sjf code, the preemptive part in MysteriousCactus-patch-1 doesn't run yet
+#preemptive sjf (shortest remaining time first)
+#the preemptive part in MysteriousCactus-patch-1 doesn't run, so i wrote it from my sjf() above using the same idea as that branch:
+#run the shortest one for 1 time unit, then check again in case something shorter showed up
+#it uses how much burst time is left instead of the full burst time
+def sjf_preemptive(process_set):
+    ready_queue = []
+    completed = []
+    current_time = 0
+
+    remainingBurstTime = {}
+    for process in process_set:
+        remainingBurstTime[process[0]] = process[2]
+
+    #sort processes by arrival time initially
+    processes = sorted(process_set, key=lambda p: p[1])
+
+    while processes or ready_queue:
+
+        #add processes that have arrived to the ready queue
+        while processes and processes[0][1] <= current_time:
+            ready_queue.append(processes.pop(0))
+
+        #if no process is ready, skip ahead to the next arrival
+        if not ready_queue:
+            current_time = processes[0][1]
+            continue
+
+        #select the process with the shortest burst time left
+        shortest_process = min(ready_queue, key=lambda p: remainingBurstTime[p[0]])
+
+        #if the same process ran last it just makes the last bar longer instead of drawing a bunch of tiny bars
+        if completed and completed[-1][0] == shortest_process[0] and completed[-1][2] == current_time:
+            completed[-1] = (shortest_process[0], completed[-1][1], current_time + 1)
+        else:
+            completed.append((shortest_process[0], current_time, current_time + 1))
+
+        current_time += 1
+        remainingBurstTime[shortest_process[0]] -= 1
+
+        #process finished
+        if remainingBurstTime[shortest_process[0]] <= 0:
+            ready_queue.remove(shortest_process)
+
+    return completed
 
 
 #mlfq, copied from MLFQ.py
@@ -423,8 +465,10 @@ def run_clicked():
         slices = priority(processes, False)
     elif algorithm.get() == "Priority (Preemptive)":
         slices = priority(processes, True)
-    elif algorithm.get() == "SJF":
+    elif algorithm.get() == "SJF (Non-preemptive)":
         slices = sjf(processes)
+    elif algorithm.get() == "SJF (Preemptive)":
+        slices = sjf_preemptive(processes)
     elif algorithm.get() == "MLFQ":
 
         #mlfq doesn't use the quantum box, MLFQ.py uses 2 and 4 for its queues, 12 is the runtime from the example in MLFQ.py
@@ -799,12 +843,9 @@ def draw_faults(faults):
 
 #==================================================================================
 #dining philosophers tab
-#still waiting on: a run function from Process-Synchronization that returns the wait times
 #==================================================================================
 
 #Philosopher copied from Philosopher.py (Process-Synchronization branch)
-#dining philosophers doesn't have a run function yet, so i copied the setup from Testing File.py into philosophers_clicked()
-#once there's a run function that returns the wait times i'll use that instead
 #took out the Process object and the run/pause events, the process thread was never started so it just waited 1 second, i use a sleep for eating instead
 #took out the prints and timeStamps and elapsed because i only show the wait times
 #made Delay() shorter so it doesn't take forever
@@ -862,6 +903,34 @@ class Philosopher(threading.Thread):
             right.release()
 
 
+#run function for dining philosophers, there wasn't one in Process-Synchronization so i made it from the setup in Testing File.py
+#it runs all the philosophers and gives back each one's wait times and the total time
+def run_philosophers(SHARED_VALUES, ITERATIONS, use_semaphore, SHARED_LOCKS):
+
+    #changed [Lock()] * SHARED_VALUES to a loop, the old way made 1 lock and put it in the list 5 times
+    #also Testing File.py gave the semaphore philosophers the mutexes by mistake, this uses the right one
+    if use_semaphore:
+        mutexes = [threading.Semaphore(SHARED_LOCKS) for i in range(SHARED_VALUES)]
+    else:
+        mutexes = [threading.Lock() for i in range(SHARED_VALUES)]
+
+    run_Philosopher = [Philosopher(i, ITERATIONS, mutexes, SHARED_VALUES) for i in range(SHARED_VALUES)]
+
+    tStart = time.time()
+    for p in run_Philosopher:
+        p.start()
+
+    #added this, wait for everyone to finish before giving back the results
+    for p in run_Philosopher:
+        p.join()
+    tTotal = time.time() - tStart
+
+    waitTimes = []
+    for p in run_Philosopher:
+        waitTimes.append(p.waitTimes)
+    return waitTimes, tTotal
+
+
 def philosophers_clicked():
     try:
         SHARED_VALUES = int(philosophers_box.get())
@@ -872,29 +941,12 @@ def philosophers_clicked():
         #not a number
         return
 
-    #from Testing File.py
-    #changed [Lock()] * SHARED_VALUES to a loop, the old way made 1 lock and put it in the list 5 times
-    #also Testing File.py gave the semaphore philosophers the mutexes by mistake, this uses the right one
-    if lock_type.get() == "Mutex":
-        mutexes = [threading.Lock() for i in range(SHARED_VALUES)]
-    else:
-        mutexes = [threading.Semaphore(SHARED_LOCKS) for i in range(SHARED_VALUES)]
-
-    run_Philosopher = [Philosopher(i, ITERATIONS, mutexes, SHARED_VALUES) for i in range(SHARED_VALUES)]
-
-    tStart = time.time()
-    for p in run_Philosopher:
-        p.start()
-
-    #added this, wait for everyone to finish before showing the results
-    for p in run_Philosopher:
-        p.join()
-    tTotal = time.time() - tStart
+    waitTimes, tTotal = run_philosophers(SHARED_VALUES, ITERATIONS, lock_type.get() == "Semaphore", SHARED_LOCKS)
 
     philosopher_list.delete(0, tk.END)
-    for p in run_Philosopher:
-        avg = sum(p.waitTimes) / len(p.waitTimes)
-        philosopher_list.insert(tk.END, f"P{p.Name()} waited {avg:.2f}s on average")
+    for i in range(len(waitTimes)):
+        avg = sum(waitTimes[i]) / len(waitTimes[i])
+        philosopher_list.insert(tk.END, f"P{i} waited {avg:.2f}s on average")
     philosopher_list.insert(tk.END, f"total time: {tTotal:.2f}s")
 
 
@@ -1242,8 +1294,7 @@ tk.Button(sched_tab, text="Remove Selected", command=remove_process).grid(row=2,
 
 algorithm = tk.StringVar(value="FCFS")
 
-#only the ones that are done, preemptive sjf isn't here yet, waiting on the sjf code
-tk.OptionMenu(sched_tab, algorithm, "FCFS", "SJF", "Round Robin", "Priority (Non-preemptive)", "Priority (Preemptive)", "MLFQ").grid(row=3, column=0, columnspan=4)
+tk.OptionMenu(sched_tab, algorithm, "FCFS", "SJF (Non-preemptive)", "SJF (Preemptive)", "Round Robin", "Priority (Non-preemptive)", "Priority (Preemptive)", "MLFQ").grid(row=3, column=0, columnspan=4)
 tk.Label(sched_tab, text="Quantum").grid(row=3, column=4)
 quantum_box = tk.Entry(sched_tab, width=5)
 quantum_box.insert(0, "2")
