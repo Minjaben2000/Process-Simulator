@@ -9,12 +9,10 @@ import threading
 import time
 from collections import deque
 
-#memory allocation isn't here yet, waiting on the memory allocation code, that branch doesn't have any code yet
-
 
 #==================================================================================
 #cpu scheduling tab
-#still waiting on: sjf, mlfq
+#still waiting on: preemptive sjf
 #==================================================================================
 
 #[id, arrival, burst, priority]
@@ -172,8 +170,248 @@ def priority(process_set, preemptive):
     return run_list
 
 
-#sjf isn't here yet, waiting on the sjf code, ShorestJobFirst.py doesn't run yet on main or MysteriousCactus-patch-1
-#mlfq isn't here yet, waiting on the mlfq code, runThread() in MLFQ.py doesn't return anything yet so there's nothing to draw
+#sjf, copied from schedule() in ShorestJobFirst.py
+#changed it to use my lists instead of Process objects
+#took out the time.sleep and the prints so the window doesn't freeze
+#it saves (id, start, end) for each process so i can draw the chart
+def sjf(process_set):
+    ready_queue = []
+    completed = []
+    current_time = 0
+
+    #sort processes by arrival time initially
+    processes = sorted(process_set, key=lambda p: p[1])
+
+    while processes or ready_queue:
+
+        #add processes that have arrived to the ready queue
+        while processes and processes[0][1] <= current_time:
+            ready_queue.append(processes.pop(0))
+
+        #if no process is ready, skip ahead to the next arrival
+        if not ready_queue:
+            current_time = processes[0][1]
+            continue
+
+        #select the process with the shortest burst time
+        shortest_process = min(ready_queue, key=lambda p: p[2])
+        ready_queue.remove(shortest_process)
+
+        #added this line to save when the process starts and ends
+        completed.append((shortest_process[0], current_time, current_time + shortest_process[2]))
+        current_time += shortest_process[2]
+
+    return completed
+
+
+#preemptive sjf isn't here yet, waiting on the sjf code, the preemptive part in MysteriousCactus-patch-1 doesn't run yet
+
+
+#mlfq, copied from MLFQ.py
+#took out the threads, the RoundRobin threads still have time.sleep in them so the window froze
+#also when a queue stopped early the threads that didn't finish waited forever, so it never ended with the example in MLFQ.py
+#before it had 2 copies of every process (the thread one and the normal one) and changed both, now there's just 1
+#changed setPriority(), lowerArrival() and lowerBurstTime() to just change the number
+#took out the prints
+#this class just holds the numbers that MLFQ.py changes on each process
+class MLFQProcess:
+    def __init__(self, ID, BurstTime, Priority, Arrival):
+        self.ID = ID
+        self.BurstTime = BurstTime
+        self.Priority = Priority
+        self.Arrival = Arrival
+        self.remainingBurstTime = BurstTime
+        self.runtime = 0
+
+
+#copied from runThread() in MLFQ.py
+def mlfq(process_set, runtime):
+    rList = []
+    process_queue = []
+    trackTime = 0
+    for process in process_set:
+        process_queue.append(MLFQProcess(process[0], process[2], process[3], process[1]))
+
+    sets = mlfq_sort(process_queue)
+    while (len(sets[0]) + len(sets[1]) + len(sets[2])) > 0:
+
+        #high priority queue
+        exeTime = mlfq_round_robin(sets[0], 2, runtime, rList, trackTime, 0)
+        trackTime += exeTime
+        sets = mlfq_update(sets, 0, exeTime)
+
+        #mid priority queue
+        exeTime = mlfq_round_robin(sets[1], 4, runtime, rList, trackTime, 1)
+        trackTime += exeTime
+        sets = mlfq_update(sets, 1, exeTime)
+
+        #low priority queue
+        exeTime = mlfq_low_queue(sets[2], runtime, rList, trackTime)
+        trackTime += exeTime
+        sets = mlfq_update(sets, 2, exeTime)
+
+    #added this, MLFQ.py gives [start, id, end, queue] and my chart uses (id, start, end)
+    #it also skips the ones that are 0 long since there's nothing to draw
+    slices = []
+    for r in rList:
+        if r[2] > r[0]:
+            slices.append((r[1], r[0], r[2]))
+    return slices
+
+
+#copied from __updateProcesses__() in MLFQ.py
+def mlfq_update(process_set, queue, exeTime):
+    num1 = 0
+    num2 = 1
+
+    if queue == 0:
+        num1 = 2
+    elif queue == 1:
+        num2 = 2
+
+    for p in process_set[num1]:
+        p.Priority += 1
+        if p.Arrival < exeTime:
+            p.Arrival = 0
+        else:
+            p.Arrival -= exeTime
+
+    for p in process_set[num2]:
+        p.Priority += 1
+        if p.Arrival < exeTime:
+            p.Arrival = 0
+        else:
+            p.Arrival -= exeTime
+
+    process_queue = process_set[0] + process_set[1] + process_set[2]
+    return mlfq_sort(process_queue)
+
+
+#copied from __sort__() in MLFQ.py
+#sorts the processes into 3 queues based on priority
+def mlfq_sort(process_set):
+    process_set.sort(key=lambda x: x.Priority)
+    LowerParse = int(len(process_set) / 3)
+    UpperParse = int((len(process_set) * 2) / 3)
+    sets = []
+    sets.append(process_set[UpperParse:len(process_set)])
+    sets.append(process_set[LowerParse:UpperParse])
+    sets.append(process_set[0:LowerParse])
+    sets[0].sort(key=lambda x: x.Arrival)
+    sets[1].sort(key=lambda x: x.Arrival)
+    sets[2].sort(key=lambda x: x.Arrival)
+    return sets
+
+
+#copied from __runRobinThread__() in MLFQ.py
+def mlfq_round_robin(process_set, quantum, runtime, rList, trackTime, prio):
+    ready_queue = deque()
+    processesRan = []
+    initlen = len(process_set)
+
+    for process in process_set:
+        process.remainingBurstTime = process.BurstTime
+        ready_queue.append(process)
+
+    trackedTime = 0
+
+    while ready_queue and trackedTime < runtime:
+        process = ready_queue.popleft()
+        process_set.pop(0)
+        processesRan.append(process)
+
+        exeTime = min(quantum, process.remainingBurstTime, (runtime - trackedTime))
+        trackedTime += exeTime
+
+        rList.append([trackTime, process.ID, trackTime + exeTime, prio])
+        trackTime += exeTime
+
+        process.remainingBurstTime -= exeTime
+        process.BurstTime -= exeTime
+
+        if process.remainingBurstTime > 0:
+            ready_queue.append(process)
+            process_set.append(process)
+
+        #this was 2 loops before (one for the thread copies and one for the normal ones), now there's only 1 copy so it's 1 loop
+        for p in process_set:
+            if p.Arrival < exeTime:
+                p.Arrival = 0
+            else:
+                p.Arrival -= exeTime
+
+    if len(processesRan) >= initlen:
+        for i in range(len(process_set)):
+            if process_set[i].Priority > 0:
+                process_set[i].Priority -= 1
+    else:
+        for i in range(len(process_set)):
+            if i < len(processesRan) - 1:
+                process_set[i].Priority += 1
+            else:
+                process_set[i].Priority -= 1
+
+    return trackedTime
+
+
+#copied from __runLowQueue__() in MLFQ.py
+def mlfq_low_queue(process_set, runtime, rList, trackTime):
+    run_queue = []
+    trackedTime = 0
+
+    for process in process_set:
+        process.remainingBurstTime = process.BurstTime
+        process.runtime = runtime
+        run_queue.append(process)
+
+    while not (len(process_set) == 0) and trackedTime < runtime:
+        process = run_queue.pop(0)
+        process_set.pop(0)
+        requeueProcess = False
+
+        if process.Priority > 0:
+            process.Priority -= 2
+
+        if process.Arrival < process.runtime:
+
+            #burst time and arrival time is less than runtime
+            if process.remainingBurstTime < (process.runtime - process.Arrival):
+                exetime = process.remainingBurstTime + process.Arrival
+                process.remainingBurstTime = 0
+                process.BurstTime = 0
+
+            #arrival time is less than runtime, but only some of the burst time can run
+            else:
+                exetime = process.runtime
+                process.remainingBurstTime -= process.runtime - process.Arrival
+                process.BurstTime -= process.runtime - process.Arrival
+                requeueProcess = True
+
+        #arrival time is greater than runtime
+        else:
+            exetime = process.runtime
+            requeueProcess = True
+
+        #fixed this, it said rList[2].append() which put it inside the 3rd slice instead of adding a new one
+        rList.append([trackTime, process.ID, trackTime + exetime, 2])
+        trackTime += exetime
+
+        if requeueProcess:
+            run_queue.insert(0, process)
+            process_set.insert(0, process)
+
+        #this was 2 loops before too, now it's 1
+        for p in process_set:
+            p.runtime -= exetime
+            p.Priority += 1
+            if p.Arrival < exetime:
+                p.Arrival = 0
+            else:
+                p.Arrival -= exetime
+
+        trackedTime += exetime
+
+    return trackedTime
 
 
 def run_clicked():
@@ -185,6 +423,12 @@ def run_clicked():
         slices = priority(processes, False)
     elif algorithm.get() == "Priority (Preemptive)":
         slices = priority(processes, True)
+    elif algorithm.get() == "SJF":
+        slices = sjf(processes)
+    elif algorithm.get() == "MLFQ":
+
+        #mlfq doesn't use the quantum box, MLFQ.py uses 2 and 4 for its queues, 12 is the runtime from the example in MLFQ.py
+        slices = mlfq(processes, 12)
     draw_chart(slices)
 
 
@@ -271,7 +515,7 @@ def bankers_clicked():
 
 #==================================================================================
 #page replacement tab
-#still waiting on: lru, opt
+#nothing to wait on, PageReplacement.py is done
 #==================================================================================
 
 #Disk, PageTable, FrameTable and FIFO copied from PageReplacement.py (Page-Replacement branch)
@@ -383,8 +627,136 @@ def FIFO(refString: str, numFrames: int, numPages: int):
     return numFaults
 
 
-#lru isn't here yet, waiting on the page replacement code, LRU() is still empty in PageReplacement.py
-#opt isn't here yet, waiting on the page replacement code, OPT() is still empty in PageReplacement.py
+#lru, copied from PageReplacement.py (Page-Replacement branch)
+#fixed how it finds the last time a page was used, it went forwards from the start of the string
+#so it found the first time a page was used instead of the last time, now it goes backwards from the page before this one
+def LRU(refString: str, numFrames: int, numPages: int):
+    refStringInt = [int(x) for x in refString.split(',')]
+    disk = Disk(numPages)
+    pageTable = PageTable(numPages)
+    frameTable = FrameTable(numFrames)
+    numFaults = 0
+
+    for page, i in zip(refStringInt, range(len(refStringInt))):
+
+        if not pageTable.getValidBit(page):
+            numFaults += 1
+            disk.setItem(page, False)
+
+            if any(frameTable):
+                frameidx = frameTable.getNextAvailable()
+                frameTable.setFrame(frameidx, False)
+
+                pageTable.setFrame(page, frameidx)
+                pageTable.setValidBit(page, True)
+
+            else:
+
+                #find victim, lru version
+                activePages = []
+                lastUsed = []
+
+                #search page table
+                for j in range(numPages):
+
+                    #currently assigned to a frame
+                    if pageTable.getValidBit(j):
+                        activePages.append(j)
+                        cnt = 0
+
+                        #search from i backwards to find last use
+                        for pp in refStringInt[i - 1::-1]:
+                            if not pp == j:
+                                cnt += 1
+                            elif pp == j:
+                                lastUsed.append(cnt)
+                                break
+
+                #victim is the highest count
+                victim = activePages[lastUsed.index(max(lastUsed))]
+
+                disk.setItem(victim, True)
+
+                frame = pageTable.getFrame(victim)
+                pageTable.setFrame(victim, -1)
+                pageTable.setValidBit(victim, False)
+
+                pageTable.setValidBit(page, True)
+                pageTable.setFrame(page, frame)
+
+        else:
+            continue
+
+    return numFaults
+
+
+#opt, copied from PageReplacement.py (Page-Replacement branch)
+#fixed 2 things:
+#if a page never gets used again it didn't get a count, so activePages and lastUsed didn't line up and it picked the wrong page
+#now it gets the biggest count so it gets picked first
+#took out the "if not lastUsed: break" because that stopped the whole loop and skipped the rest of the string
+def OPT(refString: str, numFrames: int, numPages: int):
+    refStringInt = [int(x) for x in refString.split(',')]
+    disk = Disk(numPages)
+    pageTable = PageTable(numPages)
+    frameTable = FrameTable(numFrames)
+    numFaults = 0
+
+    for page, i in zip(refStringInt, range(len(refStringInt))):
+
+        if not pageTable.getValidBit(page):
+            numFaults += 1
+            disk.setItem(page, False)
+
+            if any(frameTable):
+                frameidx = frameTable.getNextAvailable()
+                frameTable.setFrame(frameidx, False)
+
+                pageTable.setFrame(page, frameidx)
+                pageTable.setValidBit(page, True)
+
+            else:
+
+                #find victim, opt version
+                activePages = []
+                lastUsed = []
+
+                #search page table
+                for j in range(numPages):
+
+                    #currently assigned to a frame
+                    if pageTable.getValidBit(j):
+                        activePages.append(j)
+                        cnt = 0
+                        found = False
+                        for pp in refStringInt[i::1]:
+                            if not pp == j:
+                                cnt += 1
+                            elif pp == j:
+                                lastUsed.append(cnt)
+                                found = True
+                                break
+
+                        #added this, the page doesn't get used again
+                        if not found:
+                            lastUsed.append(len(refStringInt))
+
+                #victim is the highest count
+                victim = activePages[lastUsed.index(max(lastUsed))]
+
+                disk.setItem(victim, True)
+
+                frame = pageTable.getFrame(victim)
+                pageTable.setFrame(victim, -1)
+                pageTable.setValidBit(victim, False)
+
+                pageTable.setValidBit(page, True)
+                pageTable.setFrame(page, frame)
+
+        else:
+            continue
+
+    return numFaults
 
 
 def page_clicked():
@@ -404,6 +776,10 @@ def page_clicked():
     for i in range(1, maxFrames + 1):
         if page_algorithm.get() == "FIFO":
             faults.append(FIFO(refString, i, numPages))
+        elif page_algorithm.get() == "LRU":
+            faults.append(LRU(refString, i, numPages))
+        elif page_algorithm.get() == "OPT":
+            faults.append(OPT(refString, i, numPages))
     draw_faults(faults)
 
 
@@ -523,6 +899,292 @@ def philosophers_clicked():
 
 
 #==================================================================================
+#memory allocation tab
+#nothing to wait on, MemoryAllocation.py is done
+#==================================================================================
+
+#memory allocation, copied from Allocate() in MemoryAllocation.py (Memory-Allocation branch)
+#changed it to a function and to use [id, memory] lists instead of Process objects
+#it copies Partitions first so i still have the starting sizes for drawing
+#took out the prints
+#mode: 1 = first fit, 2 = best fit, 3 = worst fit
+def memory_allocation(Partitions, Memory, mode):
+    Partitions = list(Partitions)
+    Allocation = [[] for i in range(len(Partitions))]
+    tooBig = []
+
+    for i in range(len(Memory)):
+
+        #first fit
+        if mode == 1:
+            j = 0
+
+            #switched the order here, it checked the partition before checking j was still in the list so it crashed when nothing fit
+            while j < len(Partitions) and Memory[i][1] > Partitions[j]:
+                j += 1
+            if j < len(Partitions):
+                Allocation[j].append(Memory[i])
+                Partitions[j] -= Memory[i][1]
+            else:
+                tooBig.append(Memory[i])
+
+        #best fit
+        elif mode == 2:
+
+            #if j stays -1 then it couldn't be allocated
+            j = -1
+
+            #changed this, it started at the process size so it only picked partitions that had less left over than the process size
+            min = 999999999
+            for k in range(len(Partitions)):
+                difference = Partitions[k] - Memory[i][1]
+                if difference >= 0 and difference < min:
+                    min = difference
+                    j = k
+            if not j == -1:
+                Allocation[j].append(Memory[i])
+                Partitions[j] -= Memory[i][1]
+            else:
+                tooBig.append(Memory[i])
+
+        #worst fit
+        else:
+            j = -1
+
+            #changed this from 0 to -1, so a process that fits exactly still gets allocated
+            max = -1
+            for k in range(len(Partitions)):
+                difference = Partitions[k] - Memory[i][1]
+                if difference > max:
+                    max = difference
+                    j = k
+            if not j == -1:
+                Allocation[j].append(Memory[i])
+                Partitions[j] -= Memory[i][1]
+            else:
+                tooBig.append(Memory[i])
+
+    rList = []
+    rList.append(Allocation)
+    rList.append(tooBig)
+    return rList
+
+
+def memory_clicked():
+    try:
+        partitions = [int(x) for x in partitions_box.get().split(",")]
+        sizes = [int(x) for x in memory_box.get().split(",")]
+    except ValueError:
+
+        #not a number
+        return
+
+    #processes are numbered in the order they were typed
+    memory = []
+    for i in range(len(sizes)):
+        memory.append([i + 1, sizes[i]])
+
+    modes = {"First Fit": 1, "Best Fit": 2, "Worst Fit": 3}
+    result = memory_allocation(partitions, memory, modes[memory_mode.get()])
+    draw_memory(partitions, result[0], result[1])
+
+
+#each partition is a bar, the colored parts are the processes in it and the white part is what's left
+def draw_memory(partitions, allocation, tooBig):
+    memory_chart.delete("all")
+    scale = 650 / max(partitions)
+    for i in range(len(partitions)):
+        y = 15 + i * 40
+        memory_chart.create_text(60, y + 15, text=f"block {i + 1} ({partitions[i]})")
+        x = 120
+        for process in allocation[i]:
+            width = process[1] * scale
+            memory_chart.create_rectangle(x, y, x + width, y + 30, fill=colors[process[0] % len(colors)])
+            memory_chart.create_text(x + width / 2, y + 15, text=f"P{process[0]}")
+            x += width
+        memory_chart.create_rectangle(x, y, 120 + partitions[i] * scale, y + 30, fill="white")
+
+    if tooBig:
+        text = "couldn't fit: " + ", ".join(f"P{p[0]} ({p[1]})" for p in tooBig)
+    else:
+        text = "everything fit"
+    memory_chart.create_text(400, 30 + len(partitions) * 40, text=text)
+
+
+#==================================================================================
+#disk scheduling tab
+#nothing to wait on, DiskScheduling.py is done
+#==================================================================================
+
+#DiskScheduler, FCFS, SSTF, SCAN, CSCAN, LOOK and CLOOK copied from DiskScheduling.py (Disk-Scheduling branch)
+#didn't really change anything, they don't use threads or sleep so they work as is
+#took out report() because the gui shows the path and the numbers instead of printing them
+class DiskScheduler:
+    name = "Base"
+
+    def __init__(self, requests, head, disk_size=200, direction="up"):
+        self.requests = list(requests)
+        self.head = head
+        self.disk_size = disk_size
+        self.direction = direction
+
+    def schedule(self):
+        raise NotImplementedError
+
+    def total_movement(self):
+        current = self.head
+        total = 0
+        for cylinder in self.schedule():
+            total += abs(cylinder - current)
+            current = cylinder
+        return total
+
+    def average_seek(self):
+        return self.total_movement() / len(self.requests)
+
+
+class FCFS(DiskScheduler):
+    name = "FCFS"
+
+    def schedule(self):
+        #serve requests in the order they arrived
+        return list(self.requests)
+
+
+class SSTF(DiskScheduler):
+    name = "SSTF"
+
+    def schedule(self):
+        current = self.head
+        allRequests = list(self.requests)
+        order = []
+
+        while allRequests:
+            closest = min(allRequests, key=lambda x: abs(x - current))
+            order.append(closest)
+            allRequests.remove(closest)
+            current = closest
+
+        return order
+
+
+class SCAN(DiskScheduler):
+    name = "SCAN"
+
+    def schedule(self):
+        last_cylinder = self.disk_size - 1
+        first_cylinder = 0
+        direct = self.direction
+
+        if direct == "up":
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            up_requests2 = sorted([r for r in self.requests if r < self.head], reverse=True)
+            if up_requests2:
+                return up_requests + [last_cylinder] + up_requests2
+            return up_requests
+
+        if direct == "down":
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            down_requests2 = sorted([r for r in self.requests if r > self.head])
+            if down_requests2:
+                return down_requests + [first_cylinder] + down_requests2
+            return down_requests
+
+
+class CSCAN(DiskScheduler):
+    name = "CSCAN"
+
+    def schedule(self):
+        last_cylinder = self.disk_size - 1
+        first_cylinder = 0
+        direct = self.direction
+
+        if direct == "up":
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            down_requests = sorted([r for r in self.requests if r < self.head])
+            if down_requests:
+                return up_requests + [last_cylinder] + [first_cylinder] + down_requests
+            return up_requests
+
+        if direct == "down":
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            up_requests = sorted([r for r in self.requests if r > self.head], reverse=True)
+            if up_requests:
+                return down_requests + [first_cylinder] + [last_cylinder] + up_requests
+            return down_requests
+
+
+class LOOK(DiskScheduler):
+    name = "LOOK"
+
+    def schedule(self):
+        direct = self.direction
+
+        if direct == "up":
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            up_requests2 = sorted([r for r in self.requests if r < self.head], reverse=True)
+            return up_requests + up_requests2
+
+        if direct == "down":
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            down_requests2 = sorted([r for r in self.requests if r > self.head])
+            return down_requests + down_requests2
+
+
+class CLOOK(DiskScheduler):
+    name = "CLOOK"
+
+    def schedule(self):
+        direct = self.direction
+
+        if direct == "up":
+            up_requests = sorted([r for r in self.requests if r >= self.head])
+            down_requests = sorted([r for r in self.requests if r < self.head])
+            return up_requests + down_requests
+
+        if direct == "down":
+            down_requests = sorted([r for r in self.requests if r <= self.head], reverse=True)
+            up_requests = sorted([r for r in self.requests if r > self.head], reverse=True)
+            return down_requests + up_requests
+
+
+def disk_clicked():
+    try:
+        requests = [int(x) for x in requests_box.get().split(",")]
+        head = int(head_box.get())
+        disk_size = int(disk_size_box.get())
+    except ValueError:
+
+        #not a number
+        return
+
+    algorithms = {"FCFS": FCFS, "SSTF": SSTF, "SCAN": SCAN, "CSCAN": CSCAN, "LOOK": LOOK, "CLOOK": CLOOK}
+    scheduler = algorithms[disk_algorithm.get()](requests, head, disk_size, direction.get())
+
+    path = [head] + scheduler.schedule()
+    disk_result.config(text=f"total head movement: {scheduler.total_movement()}   average seek: {scheduler.average_seek():.2f}")
+    draw_disk(path, disk_size)
+
+
+#draws the path the head takes, the numbers across the top are the cylinders and it goes down 1 step at a time
+def draw_disk(path, disk_size):
+    disk_chart.delete("all")
+    scale = 740 / (disk_size - 1)
+    step = 270 / len(path)
+    disk_chart.create_line(30, 20, 770, 20)
+    disk_chart.create_text(30, 10, text="0")
+    disk_chart.create_text(770, 10, text=disk_size - 1)
+
+    for i in range(len(path)):
+        x = 30 + path[i] * scale
+        y = 35 + i * step
+        if i > 0:
+            disk_chart.create_line(30 + path[i - 1] * scale, 35 + (i - 1) * step, x, y, fill="blue", width=2)
+        disk_chart.create_oval(x - 4, y - 4, x + 4, y + 4, fill="red")
+        disk_chart.create_text(x + 18, y, text=path[i])
+
+
+#==================================================================================
 #window
 #==================================================================================
 
@@ -555,8 +1217,10 @@ tabs.add(sched_tab, text="CPU Scheduling")
 tabs.add(bankers_tab, text="Banker's Algorithm")
 tabs.add(page_tab, text="Page Replacement")
 tabs.add(philosophers_tab, text="Dining Philosophers")
-
-#memory allocation tab isn't here yet, waiting on the memory allocation code
+memory_tab = tk.Frame(tabs)
+disk_tab = tk.Frame(tabs)
+tabs.add(memory_tab, text="Memory Allocation")
+tabs.add(disk_tab, text="Disk Scheduling")
 
 
 #cpu scheduling tab
@@ -578,8 +1242,8 @@ tk.Button(sched_tab, text="Remove Selected", command=remove_process).grid(row=2,
 
 algorithm = tk.StringVar(value="FCFS")
 
-#only the ones that are done, sjf and mlfq aren't here yet, waiting on the sjf and mlfq code
-tk.OptionMenu(sched_tab, algorithm, "FCFS", "Round Robin", "Priority (Non-preemptive)", "Priority (Preemptive)").grid(row=3, column=0, columnspan=4)
+#only the ones that are done, preemptive sjf isn't here yet, waiting on the sjf code
+tk.OptionMenu(sched_tab, algorithm, "FCFS", "SJF", "Round Robin", "Priority (Non-preemptive)", "Priority (Preemptive)", "MLFQ").grid(row=3, column=0, columnspan=4)
 tk.Label(sched_tab, text="Quantum").grid(row=3, column=4)
 quantum_box = tk.Entry(sched_tab, width=5)
 quantum_box.insert(0, "2")
@@ -625,8 +1289,7 @@ frames_box.grid(row=0, column=3)
 
 page_algorithm = tk.StringVar(value="FIFO")
 
-#only the ones that are done, lru and opt aren't here yet, waiting on the page replacement code
-tk.OptionMenu(page_tab, page_algorithm, "FIFO").grid(row=0, column=4)
+tk.OptionMenu(page_tab, page_algorithm, "FIFO", "LRU", "OPT").grid(row=0, column=4)
 tk.Button(page_tab, text="Run", command=page_clicked).grid(row=0, column=5)
 
 fault_chart = tk.Canvas(page_tab, width=800, height=210, bg="white")
@@ -655,5 +1318,52 @@ sem_count_box.grid(row=1, column=3)
 tk.Button(philosophers_tab, text="Run", command=philosophers_clicked).grid(row=2, column=0, columnspan=4)
 philosopher_list = tk.Listbox(philosophers_tab, width=40, height=10)
 philosopher_list.grid(row=3, column=0, columnspan=4)
+
+
+#memory allocation tab
+#numbers split by commas, the starting numbers are the example from the __main__ in MemoryAllocation.py
+tk.Label(memory_tab, text="Partitions").grid(row=0, column=0)
+partitions_box = tk.Entry(memory_tab, width=25)
+partitions_box.insert(0, "100,500,600,250,200")
+partitions_box.grid(row=0, column=1)
+tk.Label(memory_tab, text="Process Sizes").grid(row=0, column=2)
+memory_box = tk.Entry(memory_tab, width=25)
+memory_box.insert(0, "100,220,412,456,188")
+memory_box.grid(row=0, column=3)
+
+memory_mode = tk.StringVar(value="First Fit")
+tk.OptionMenu(memory_tab, memory_mode, "First Fit", "Best Fit", "Worst Fit").grid(row=0, column=4)
+tk.Button(memory_tab, text="Run", command=memory_clicked).grid(row=0, column=5)
+
+memory_chart = tk.Canvas(memory_tab, width=800, height=300, bg="white")
+memory_chart.grid(row=1, column=0, columnspan=6)
+
+
+#disk scheduling tab
+#the starting numbers are the example from the __main__ in DiskScheduling.py
+tk.Label(disk_tab, text="Requests").grid(row=0, column=0)
+requests_box = tk.Entry(disk_tab, width=30)
+requests_box.insert(0, "98,183,37,122,14,124,65,67")
+requests_box.grid(row=0, column=1)
+tk.Label(disk_tab, text="Head").grid(row=0, column=2)
+head_box = tk.Entry(disk_tab, width=5)
+head_box.insert(0, "53")
+head_box.grid(row=0, column=3)
+tk.Label(disk_tab, text="Disk Size").grid(row=0, column=4)
+disk_size_box = tk.Entry(disk_tab, width=5)
+disk_size_box.insert(0, "200")
+disk_size_box.grid(row=0, column=5)
+
+direction = tk.StringVar(value="up")
+tk.Radiobutton(disk_tab, text="Up", variable=direction, value="up").grid(row=1, column=0)
+tk.Radiobutton(disk_tab, text="Down", variable=direction, value="down").grid(row=1, column=1)
+disk_algorithm = tk.StringVar(value="FCFS")
+tk.OptionMenu(disk_tab, disk_algorithm, "FCFS", "SSTF", "SCAN", "CSCAN", "LOOK", "CLOOK").grid(row=1, column=2, columnspan=2)
+tk.Button(disk_tab, text="Run", command=disk_clicked).grid(row=1, column=4, columnspan=2)
+
+disk_result = tk.Label(disk_tab, text="")
+disk_result.grid(row=2, column=0, columnspan=6)
+disk_chart = tk.Canvas(disk_tab, width=800, height=320, bg="white")
+disk_chart.grid(row=3, column=0, columnspan=6)
 
 window.mainloop()
