@@ -7,6 +7,7 @@ import random
 import queue
 import threading
 import time
+import math
 from collections import deque
 
 
@@ -18,6 +19,8 @@ from collections import deque
 processes = []
 next_id = 1
 colors = ["red", "orange", "yellow", "lightgreen", "lightblue", "violet"]
+
+#all the text on the charts has fill="black", on a mac in dark mode it was white so you couldn't see it on the white background
 
 
 def add_process():
@@ -505,6 +508,40 @@ def run_clicked():
     times = get_times(processes, slices)
     show_times(times)
     draw_times(times)
+    draw_compare(algorithm.get())
+
+
+#bar graph comparing the average waiting time of every algorithm for the same processes
+#the one you picked is orange
+def draw_compare(selected):
+    compare_chart.delete("all")
+    if not processes:
+        return
+
+    quantum = int(quantum_box.get())
+    results = []
+    results.append(("FCFS", fcfs(processes)))
+    results.append(("SJF (Non-preemptive)", sjf(processes)))
+    results.append(("SJF (Preemptive)", sjf_preemptive(processes)))
+    results.append(("Round Robin", round_robin(processes, quantum)))
+    results.append(("Priority (Non-preemptive)", priority(processes, False)))
+    results.append(("Priority (Preemptive)", priority(processes, True)))
+    results.append(("MLFQ", mlfq(processes, 12)))
+
+    averages = []
+    for name, slices in results:
+        times = get_times(processes, slices)
+        averages.append((name, sum(t[5] for t in times) / len(times)))
+
+    compare_chart.create_text(200, 15, text="average waiting time for each algorithm", fill="black")
+    biggest = max(max(a[1] for a in averages), 1)
+    for i in range(len(averages)):
+        y = 40 + i * 60
+        width = averages[i][1] / biggest * 300
+        color = "orange" if averages[i][0] == selected else "lightblue"
+        compare_chart.create_text(15, y, text=averages[i][0], anchor="w", fill="black")
+        compare_chart.create_rectangle(15, y + 10, 15 + width, y + 32, fill=color)
+        compare_chart.create_text(25 + width, y + 21, text=f"{averages[i][1]:.2f}", anchor="w", fill="black")
 
 
 #works out the times for each process from the chart
@@ -551,9 +588,9 @@ def draw_times(times):
 
     #legend
     times_chart.create_rectangle(560, 8, 575, 20, fill="lightblue")
-    times_chart.create_text(625, 14, text="waiting time")
+    times_chart.create_text(625, 14, text="waiting time", fill="black")
     times_chart.create_rectangle(560, 26, 575, 38, fill="orange")
-    times_chart.create_text(633, 32, text="turnaround time")
+    times_chart.create_text(633, 32, text="turnaround time", fill="black")
 
     for i in range(len(times)):
         x = 60 + i * width
@@ -562,10 +599,10 @@ def draw_times(times):
         turnaround_height = times[i][4] / biggest * 120
 
         times_chart.create_rectangle(x, 170 - waiting_height, x + bar, 170, fill="lightblue")
-        times_chart.create_text(x + bar / 2, 162 - waiting_height, text=times[i][5])
+        times_chart.create_text(x + bar / 2, 162 - waiting_height, text=times[i][5], fill="black")
         times_chart.create_rectangle(x + bar, 170 - turnaround_height, x + bar * 2, 170, fill="orange")
-        times_chart.create_text(x + bar * 1.5, 162 - turnaround_height, text=times[i][4])
-        times_chart.create_text(x + bar, 182, text=f"P{times[i][0]}")
+        times_chart.create_text(x + bar * 1.5, 162 - turnaround_height, text=times[i][4], fill="black")
+        times_chart.create_text(x + bar, 182, text=f"P{times[i][0]}", fill="black")
 
     times_chart.create_line(50, 170, 780, 170)
 
@@ -577,9 +614,9 @@ def draw_chart(slices):
     scale = 760 / slices[-1][2]
     for pid, start, end in slices:
         chart.create_rectangle(20 + start * scale, 20, 20 + end * scale, 70, fill=colors[pid % len(colors)])
-        chart.create_text(20 + (start + end) / 2 * scale, 45, text=f"P{pid}")
-        chart.create_text(20 + start * scale, 80, text=start)
-    chart.create_text(780, 80, text=slices[-1][2])
+        chart.create_text(20 + (start + end) / 2 * scale, 45, text=f"P{pid}", fill="black")
+        chart.create_text(20 + start * scale, 80, text=start, fill="black")
+    chart.create_text(780, 80, text=slices[-1][2], fill="black")
 
 
 #==================================================================================
@@ -649,6 +686,66 @@ def bankers_clicked():
         bankers_result.config(text=f"safe, order: {order_text}")
     else:
         bankers_result.config(text=f"deadlock, {len(allocated) - len(order)} processes can't finish (finished: {order_text})")
+
+    draw_need(allocated, maxRes)
+    draw_sequence(order, allocated, available, safe)
+
+
+#draws the need table, need = max - allocated, same as the need list in bankers()
+def draw_need(allocated, maxRes):
+    need_chart.delete("all")
+    need_chart.create_text(170, 15, text="need = max - allocated", fill="black")
+    resources = len(allocated[0])
+    cell = 50
+    left = 170 - (resources + 1) * cell / 2
+
+    #header row
+    need_chart.create_rectangle(left, 30, left + cell, 55, fill="lightblue")
+    need_chart.create_text(left + cell / 2, 42, text="", fill="black")
+    for r in range(resources):
+        x = left + (r + 1) * cell
+        need_chart.create_rectangle(x, 30, x + cell, 55, fill="lightblue")
+        need_chart.create_text(x + cell / 2, 42, text=f"R{r}", fill="black")
+
+    for p in range(len(allocated)):
+        y = 55 + p * 25
+        need_chart.create_rectangle(left, y, left + cell, y + 25, fill="lightblue")
+        need_chart.create_text(left + cell / 2, y + 12, text=f"P{p}", fill="black")
+        for r in range(resources):
+            x = left + (r + 1) * cell
+            need_chart.create_rectangle(x, y, x + cell, y + 25, fill="white")
+            need_chart.create_text(x + cell / 2, y + 12, text=maxRes[p][r] - allocated[p][r], fill="black")
+
+
+#draws the order the processes finish in, with how much is available after each one gives its resources back
+def draw_sequence(order, allocated, available, safe):
+    sequence_chart.delete("all")
+    sequence_chart.create_text(400, 12, text="safe sequence (the numbers under each box are what's available after it finishes)", fill="black")
+
+    boxes = ["start"] + [f"P{p}" for p in order]
+    if not safe:
+        boxes.append("deadlock")
+    width = min(100, 740 / len(boxes))
+
+    avail = list(available)
+    for i in range(len(boxes)):
+        x = 20 + i * (width + 10)
+        if boxes[i] == "deadlock":
+            color = "red"
+        elif boxes[i] == "start":
+            color = "white"
+        else:
+            color = "lightgreen"
+
+            #this process gives back what it had, same as the available line in bankers()
+            avail = [a + b for a, b in zip(avail, allocated[order[i - 1]])]
+
+        sequence_chart.create_rectangle(x, 35, x + width, 75, fill=color)
+        sequence_chart.create_text(x + width / 2, 55, text=boxes[i], fill="black")
+        if boxes[i] != "deadlock":
+            sequence_chart.create_text(x + width / 2, 90, text=" ".join(str(a) for a in avail), fill="black")
+        if i > 0:
+            sequence_chart.create_line(x - 10, 55, x, 55, arrow=tk.LAST)
 
 
 #==================================================================================
@@ -919,6 +1016,116 @@ def page_clicked():
         elif page_algorithm.get() == "OPT":
             faults.append(OPT(refString, i, numPages))
     draw_faults(faults)
+    draw_page_compare(refString, maxFrames, numPages)
+    draw_steps(refString, maxFrames, page_algorithm.get())
+
+
+#line graph with all 3 algorithms so you can see which one has the fewest faults
+def draw_page_compare(refString, maxFrames, numPages):
+    page_compare_chart.delete("all")
+    page_compare_chart.create_text(210, 15, text="page faults for each algorithm", fill="black")
+
+    lines = [("FIFO", FIFO, "red"), ("LRU", LRU, "blue"), ("OPT", OPT, "green")]
+    allFaults = []
+    for name, function, color in lines:
+        allFaults.append([function(refString, i, numPages) for i in range(1, maxFrames + 1)])
+    biggest = max(max(f) for f in allFaults)
+
+    #axes
+    page_compare_chart.create_line(40, 380, 400, 380)
+    page_compare_chart.create_line(40, 380, 40, 60)
+    page_compare_chart.create_text(220, 400, text="number of frames", fill="black")
+    page_compare_chart.create_text(20, 220, text="faults", angle=90, fill="black")
+
+    step = 340 / max(maxFrames - 1, 1)
+    for k in range(len(lines)):
+        name, function, color = lines[k]
+        points = []
+        for i in range(maxFrames):
+            x = 50 + i * step
+            y = 380 - allFaults[k][i] / biggest * 300
+            points.append((x, y))
+            page_compare_chart.create_oval(x - 3, y - 3, x + 3, y + 3, fill=color, outline=color)
+        for i in range(1, len(points)):
+            page_compare_chart.create_line(points[i - 1][0], points[i - 1][1], points[i][0], points[i][1], fill=color, width=2)
+
+        #legend
+        page_compare_chart.create_line(300, 35 + k * 15, 320, 35 + k * 15, fill=color, width=2)
+        page_compare_chart.create_text(328, 35 + k * 15, text=name, anchor="w", fill="black")
+
+    for i in range(maxFrames):
+        page_compare_chart.create_text(50 + i * step, 390, text=i + 1, fill="black")
+
+
+#this one is mine, the page replacement code only gives back the number of faults
+#so i made this to show what's in each frame after every page, it uses the same rules as FIFO, LRU and OPT
+#and i checked it gets the same number of faults as them
+def page_steps(refString, numFrames, algorithm):
+    pages = [int(x) for x in refString.split(",")]
+    frames = []
+    order = []
+    steps = []
+
+    for i in range(len(pages)):
+        page = pages[i]
+        fault = page not in frames
+
+        if fault:
+            if len(frames) < numFrames:
+                frames.append(page)
+            else:
+                if algorithm == "FIFO" or algorithm == "LRU":
+
+                    #fifo: oldest page loaded, lru: page used the longest time ago
+                    victim = order[0]
+                else:
+
+                    #opt: page that won't be used for the longest time
+                    victim = frames[0]
+                    farthest = -1
+                    for f in frames:
+                        if f in pages[i + 1:]:
+                            nextUse = pages[i + 1:].index(f)
+                        else:
+                            nextUse = len(pages)
+                        if nextUse > farthest:
+                            farthest = nextUse
+                            victim = f
+                frames[frames.index(victim)] = page
+                order.remove(victim)
+            order.append(page)
+        elif algorithm == "LRU":
+
+            #lru moves a page to the back every time it gets used
+            order.remove(page)
+            order.append(page)
+
+        steps.append((list(frames), fault))
+    return steps
+
+
+#draws what's in each frame after every page, the red columns are page faults
+def draw_steps(refString, numFrames, algorithm):
+    steps_chart.delete("all")
+    pages = [int(x) for x in refString.split(",")]
+    steps = page_steps(refString, numFrames, algorithm)
+
+    cell = min(40, 740 / len(pages))
+    height = min(28, 150 / numFrames)
+    steps_chart.create_text(400, 12, text=f"{algorithm} with {numFrames} frames (red = page fault)", fill="black")
+
+    for i in range(len(pages)):
+        x = 30 + i * cell
+        frames, fault = steps[i]
+        steps_chart.create_text(x + cell / 2, 35, text=pages[i], fill="black")
+        for f in range(numFrames):
+            y = 50 + f * height
+            color = "#ffcccc" if fault else "white"
+            steps_chart.create_rectangle(x, y, x + cell, y + height, fill=color)
+            if f < len(frames):
+                steps_chart.create_text(x + cell / 2, y + height / 2, text=frames[f], fill="black")
+        if fault:
+            steps_chart.create_text(x + cell / 2, 60 + numFrames * height, text="F", fill="red")
 
 
 def draw_faults(faults):
@@ -930,9 +1137,9 @@ def draw_faults(faults):
         x = 20 + i * width
         height = faults[i] / max(faults) * 140
         fault_chart.create_rectangle(x + 5, 170 - height, x + width - 5, 170, fill="lightblue")
-        fault_chart.create_text(x + width / 2, 160 - height, text=faults[i])
-        fault_chart.create_text(x + width / 2, 182, text=i + 1)
-    fault_chart.create_text(400, 200, text="number of frames (the number on top is the page faults)")
+        fault_chart.create_text(x + width / 2, 160 - height, text=faults[i], fill="black")
+        fault_chart.create_text(x + width / 2, 182, text=i + 1, fill="black")
+    fault_chart.create_text(400, 200, text="number of frames (the number on top is the page faults)", fill="black")
 
 
 #==================================================================================
@@ -1043,6 +1250,48 @@ def philosophers_clicked():
         philosopher_list.insert(tk.END, f"P{i} waited {avg:.2f}s on average")
     philosopher_list.insert(tk.END, f"total time: {tTotal:.2f}s")
 
+    averages = [sum(w) / len(w) for w in waitTimes]
+    draw_round_table(averages)
+    draw_waits(averages)
+
+
+#draws the philosophers sitting around the table with a chopstick between each of them
+#the number next to each one is how long it waited on average
+def draw_round_table(averages):
+    table_chart.delete("all")
+    count = len(averages)
+    centerX = 180
+    centerY = 170
+    table_chart.create_oval(centerX - 65, centerY - 65, centerX + 65, centerY + 65, fill="burlywood")
+    table_chart.create_text(centerX, centerY, text="table", fill="black")
+
+    for i in range(count):
+        angle = 2 * math.pi * i / count - math.pi / 2
+        x = centerX + 110 * math.cos(angle)
+        y = centerY + 110 * math.sin(angle)
+        table_chart.create_oval(x - 22, y - 22, x + 22, y + 22, fill=colors[i % len(colors)])
+        table_chart.create_text(x, y, text=f"P{i}", fill="black")
+        table_chart.create_text(centerX + 150 * math.cos(angle), centerY + 150 * math.sin(angle), text=f"{averages[i]:.2f}s", fill="black")
+
+        #chopstick between this philosopher and the next one
+        between = angle + math.pi / count
+        table_chart.create_line(centerX + 72 * math.cos(between), centerY + 72 * math.sin(between),
+                                centerX + 98 * math.cos(between), centerY + 98 * math.sin(between), width=4, fill="saddlebrown")
+
+
+#bar graph of how long each philosopher waited on average
+def draw_waits(averages):
+    waits_chart.delete("all")
+    waits_chart.create_text(400, 12, text="average wait time for each philosopher (seconds)", fill="black")
+    biggest = max(max(averages), 0.001)
+    width = 740 / len(averages)
+    for i in range(len(averages)):
+        x = 30 + i * width
+        height = averages[i] / biggest * 110
+        waits_chart.create_rectangle(x + 5, 145 - height, x + width - 5, 145, fill=colors[i % len(colors)])
+        waits_chart.create_text(x + width / 2, 137 - height, text=f"{averages[i]:.2f}", fill="black")
+        waits_chart.create_text(x + width / 2, 157, text=f"P{i}", fill="black")
+
 
 #==================================================================================
 #memory allocation tab
@@ -1133,6 +1382,30 @@ def memory_clicked():
     modes = {"First Fit": 1, "Best Fit": 2, "Worst Fit": 3}
     result = memory_allocation(partitions, memory, modes[memory_mode.get()])
     draw_memory(partitions, result[0], result[1])
+    draw_memory_compare(partitions, memory, memory_mode.get())
+
+
+#bar graph comparing how much memory first, best and worst fit use with the same numbers
+#the one you picked is orange
+def draw_memory_compare(partitions, memory, selected):
+    memory_compare_chart.delete("all")
+    memory_compare_chart.create_text(210, 15, text="memory used by each fit (out of the total)", fill="black")
+    total = sum(partitions)
+    modes = [("First Fit", 1), ("Best Fit", 2), ("Worst Fit", 3)]
+
+    for i in range(len(modes)):
+        name, mode = modes[i]
+        result = memory_allocation(partitions, memory, mode)
+        used = sum(p[1] for block in result[0] for p in block)
+        y = 50 + i * 80
+        width = used / total * 300
+        color = "orange" if name == selected else "lightblue"
+
+        memory_compare_chart.create_text(20, y, text=name, anchor="w", fill="black")
+        memory_compare_chart.create_rectangle(20, y + 10, 320, y + 35, fill="white")
+        memory_compare_chart.create_rectangle(20, y + 10, 20 + width, y + 35, fill=color)
+        memory_compare_chart.create_text(330, y + 22, text=f"{used / total * 100:.0f}%", anchor="w", fill="black")
+        memory_compare_chart.create_text(20, y + 48, text=f"{len(result[1])} process(es) didn't fit", anchor="w", fill="black")
 
 
 #each partition is a bar, the colored parts are the processes in it and the white part is what's left
@@ -1141,12 +1414,12 @@ def draw_memory(partitions, allocation, tooBig):
     scale = 650 / max(partitions)
     for i in range(len(partitions)):
         y = 15 + i * 40
-        memory_chart.create_text(60, y + 15, text=f"block {i + 1} ({partitions[i]})")
+        memory_chart.create_text(60, y + 15, text=f"block {i + 1} ({partitions[i]})", fill="black")
         x = 120
         for process in allocation[i]:
             width = process[1] * scale
             memory_chart.create_rectangle(x, y, x + width, y + 30, fill=colors[process[0] % len(colors)])
-            memory_chart.create_text(x + width / 2, y + 15, text=f"P{process[0]}")
+            memory_chart.create_text(x + width / 2, y + 15, text=f"P{process[0]}", fill="black")
             x += width
         memory_chart.create_rectangle(x, y, 120 + partitions[i] * scale, y + 30, fill="white")
 
@@ -1154,7 +1427,7 @@ def draw_memory(partitions, allocation, tooBig):
         text = "couldn't fit: " + ", ".join(f"P{p[0]} ({p[1]})" for p in tooBig)
     else:
         text = "everything fit"
-    memory_chart.create_text(400, 30 + len(partitions) * 40, text=text)
+    memory_chart.create_text(400, 30 + len(partitions) * 40, text=text, fill="black")
 
 
 #==================================================================================
@@ -1310,6 +1583,29 @@ def disk_clicked():
     path = [head] + scheduler.schedule()
     disk_result.config(text=f"total head movement: {scheduler.total_movement()}   average seek: {scheduler.average_seek():.2f}")
     draw_disk(path, disk_size)
+    draw_disk_compare(requests, head, disk_size, direction.get(), disk_algorithm.get())
+
+
+#bar graph comparing the total head movement of all 6 algorithms, less is better
+#the one you picked is orange
+def draw_disk_compare(requests, head, disk_size, way, selected):
+    disk_compare_chart.delete("all")
+    disk_compare_chart.create_text(210, 15, text="total head movement for each algorithm", fill="black")
+    algorithms = [FCFS, SSTF, SCAN, CSCAN, LOOK, CLOOK]
+
+    movements = []
+    for a in algorithms:
+        scheduler = a(requests, head, disk_size, way)
+        movements.append((scheduler.name, scheduler.total_movement()))
+    biggest = max(max(m[1] for m in movements), 1)
+
+    for i in range(len(movements)):
+        y = 40 + i * 45
+        width = movements[i][1] / biggest * 280
+        color = "orange" if movements[i][0] == selected else "lightblue"
+        disk_compare_chart.create_text(60, y + 12, text=movements[i][0], anchor="e", fill="black")
+        disk_compare_chart.create_rectangle(70, y, 70 + width, y + 25, fill=color)
+        disk_compare_chart.create_text(78 + width, y + 12, text=movements[i][1], anchor="w", fill="black")
 
 
 #draws the path the head takes, the numbers across the top are the cylinders and it goes down 1 step at a time
@@ -1318,8 +1614,8 @@ def draw_disk(path, disk_size):
     scale = 740 / (disk_size - 1)
     step = 270 / len(path)
     disk_chart.create_line(30, 20, 770, 20)
-    disk_chart.create_text(30, 10, text="0")
-    disk_chart.create_text(770, 10, text=disk_size - 1)
+    disk_chart.create_text(30, 10, text="0", fill="black")
+    disk_chart.create_text(770, 10, text=disk_size - 1, fill="black")
 
     for i in range(len(path)):
         x = 30 + path[i] * scale
@@ -1327,7 +1623,7 @@ def draw_disk(path, disk_size):
         if i > 0:
             disk_chart.create_line(30 + path[i - 1] * scale, 35 + (i - 1) * step, x, y, fill="blue", width=2)
         disk_chart.create_oval(x - 4, y - 4, x + 4, y + 4, fill="red")
-        disk_chart.create_text(x + 18, y, text=path[i])
+        disk_chart.create_text(x + 18, y, text=path[i], fill="black")
 
 
 #==================================================================================
@@ -1411,6 +1707,10 @@ averages_label.grid(row=6, column=0, columnspan=8)
 times_chart = tk.Canvas(sched_tab, width=800, height=195, bg="white")
 times_chart.grid(row=7, column=0, columnspan=8)
 
+#graph on the right that compares all the algorithms
+compare_chart = tk.Canvas(sched_tab, width=420, height=470, bg="white")
+compare_chart.grid(row=0, column=8, rowspan=8, padx=10)
+
 
 #banker's algorithm tab
 #one process per line, numbers split by spaces, the starting numbers are the example from the __main__ in Banker's.py
@@ -1433,6 +1733,11 @@ tk.Button(bankers_tab, text="Run", command=bankers_clicked).grid(row=3, column=1
 bankers_result = tk.Label(bankers_tab, text="")
 bankers_result.grid(row=4, column=0, columnspan=2)
 
+need_chart = tk.Canvas(bankers_tab, width=340, height=280, bg="white")
+need_chart.grid(row=0, column=2, rowspan=5, padx=10)
+sequence_chart = tk.Canvas(bankers_tab, width=800, height=110, bg="white")
+sequence_chart.grid(row=5, column=0, columnspan=3, pady=10)
+
 
 #page replacement tab
 #the starting numbers are the example from the __main__ in PageReplacement.py
@@ -1452,6 +1757,10 @@ tk.Button(page_tab, text="Run", command=page_clicked).grid(row=0, column=5)
 
 fault_chart = tk.Canvas(page_tab, width=800, height=210, bg="white")
 fault_chart.grid(row=1, column=0, columnspan=6)
+steps_chart = tk.Canvas(page_tab, width=800, height=230, bg="white")
+steps_chart.grid(row=2, column=0, columnspan=6, pady=10)
+page_compare_chart = tk.Canvas(page_tab, width=420, height=410, bg="white")
+page_compare_chart.grid(row=1, column=6, rowspan=2, padx=10)
 
 
 #dining philosophers tab
@@ -1477,6 +1786,11 @@ tk.Button(philosophers_tab, text="Run", command=philosophers_clicked).grid(row=2
 philosopher_list = tk.Listbox(philosophers_tab, width=40, height=10)
 philosopher_list.grid(row=3, column=0, columnspan=4)
 
+table_chart = tk.Canvas(philosophers_tab, width=360, height=340, bg="white")
+table_chart.grid(row=0, column=4, rowspan=4, padx=10)
+waits_chart = tk.Canvas(philosophers_tab, width=800, height=170, bg="white")
+waits_chart.grid(row=4, column=0, columnspan=5, pady=10)
+
 
 #memory allocation tab
 #numbers split by commas, the starting numbers are the example from the __main__ in MemoryAllocation.py
@@ -1495,6 +1809,8 @@ tk.Button(memory_tab, text="Run", command=memory_clicked).grid(row=0, column=5)
 
 memory_chart = tk.Canvas(memory_tab, width=800, height=300, bg="white")
 memory_chart.grid(row=1, column=0, columnspan=6)
+memory_compare_chart = tk.Canvas(memory_tab, width=420, height=300, bg="white")
+memory_compare_chart.grid(row=1, column=6, padx=10)
 
 
 #disk scheduling tab
@@ -1523,5 +1839,13 @@ disk_result = tk.Label(disk_tab, text="")
 disk_result.grid(row=2, column=0, columnspan=6)
 disk_chart = tk.Canvas(disk_tab, width=800, height=320, bg="white")
 disk_chart.grid(row=3, column=0, columnspan=6)
+disk_compare_chart = tk.Canvas(disk_tab, width=420, height=320, bg="white")
+disk_compare_chart.grid(row=3, column=6, padx=10)
+
+#run the tabs that already have example numbers so they aren't empty when the window opens
+bankers_clicked()
+page_clicked()
+memory_clicked()
+disk_clicked()
 
 window.mainloop()
